@@ -3,6 +3,7 @@ import { supabase } from "./lib/supabase";
 import FactoryManagement from "./components/FactoryManagement.jsx";
 import MachineRegister from "./components/MachineRegister.jsx";
 import MaintenanceMasterSettings from "./components/MaintenanceMasterSettings.jsx";
+import WorkOrders from "./components/WorkOrders.jsx";
 import UserManagement from "./components/UserManagement.jsx";
 import RolePermissions from "./components/RolePermissions.jsx";
 import {
@@ -750,68 +751,8 @@ export default function App({ userRole = "Management Viewer", userEmail = "", mo
         );
       }
 
-      case "complaints": {
-        const list = filterByFactory(state.complaints);
-        return (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-bold text-slate-900">Complaints & Work Orders</h2>
-                <p className="text-xs text-slate-500">Per-factory sequences: FA-MNT-000001, FB-MNT-000001, FC-MNT-000001</p>
-              </div>
-              <button
-                onClick={() => setShowNewComplaint(true)}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-900 text-white text-sm font-medium hover:bg-slate-800"
-              >
-                <Plus className="w-4 h-4" /> New Complaint
-              </button>
-            </div>
-
-            <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto shadow-sm">
-              <table className="w-full text-sm text-left">
-                <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
-                  <tr>
-                    <th className="px-4 py-3">WO #</th>
-                    <th className="px-4 py-3">Factory / Dept</th>
-                    <th className="px-4 py-3">Complaint</th>
-                    <th className="px-4 py-3">Priority</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3 text-right">Est. Cost</th>
-                    <th className="px-4 py-3">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {list.map((wo) => (
-                    <tr key={wo.id} className="hover:bg-slate-50">
-                      <td className="px-4 py-3 font-mono font-semibold text-slate-900 tabular-nums whitespace-nowrap">
-                        {wo.id}
-                        {wo.isEmergency && <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded bg-rose-600 text-white font-sans">EMG</span>}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap">{wo.factoryId} • {wo.dept}</td>
-                      <td className="px-4 py-3 font-medium text-slate-800">{wo.title}</td>
-                      <td className="px-4 py-3">{wo.priority}</td>
-                      <td className="px-4 py-3">
-                        <span className={`text-xs px-2.5 py-1 rounded-full border font-medium whitespace-nowrap ${statusBadge(wo.status)}`}>
-                          {wo.status}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-right tabular-nums font-medium">{formatPKR(wo.estimatedCost)}</td>
-                      <td className="px-4 py-3">
-                        <button
-                          onClick={() => setSelectedWO(wo)}
-                          className="text-xs font-semibold text-indigo-600 hover:underline inline-flex items-center gap-1"
-                        >
-                          Inspect <ChevronRight className="w-3.5 h-3.5" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        );
-      }
+      case "complaints":
+        return <WorkOrders role={role} factoryScope={factoryScope} />;
 
       case "factories":
         return <FactoryManagement role={role} />;
