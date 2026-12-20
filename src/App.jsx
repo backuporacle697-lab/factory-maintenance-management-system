@@ -6,6 +6,12 @@ import MaintenanceMasterSettings from "./components/MaintenanceMasterSettings.js
 import WorkOrders from "./components/WorkOrders.jsx";
 import EngineerAttendance from "./components/EngineerAttendance.jsx";
 import ProcurementManagement from "./components/ProcurementManagement.jsx";
+import PreventiveMaintenance from "./components/PreventiveMaintenance.jsx";
+import MaintenanceDashboard from "./components/MaintenanceDashboard.jsx";
+import MaintenanceReports from "./components/MaintenanceReports.jsx";
+import Notifications from "./components/Notifications.jsx";
+import SafetyPermits from "./components/SafetyPermits.jsx";
+import EngineerDirectory from "./components/EngineerDirectory.jsx";
 import UserManagement from "./components/UserManagement.jsx";
 import RolePermissions from "./components/RolePermissions.jsx";
 import {
@@ -699,80 +705,8 @@ export default function App({ userRole = "Management Viewer", userEmail = "", mo
 
   const renderContent = () => {
     switch (activeModule) {
-      case "dashboard": {
-        const emergencies = filterByFactory(state.complaints).filter((c) => c.isEmergency && c.status !== "Closed");
-        const overduePMs = filterByFactory(state.pmSchedules).filter((p) => !p.completed && p.dueDate < "2026-12-20");
-        return (
-          <div className="space-y-6">
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-              {[
-                { label: "Maintenance Spend MTD", value: formatPKR(kpis.spendMTD), sub: "Consolidated PKR" },
-                { label: "Open Complaints", value: kpis.openComplaints, sub: "Active work orders" },
-                { label: "Emergency Jobs", value: kpis.emergencyJobs, sub: "Verbal auth tracked" },
-                { label: "Avg Downtime", value: `${kpis.avgDowntime} hrs`, sub: "Per complaint" },
-                { label: "PM Compliance", value: `${kpis.pmCompliance}%`, sub: "Scheduled vs done" },
-                { label: "Stock Value", value: formatPKR(kpis.stockValue), sub: "Store valuation" },
-              ].map((k) => (
-                <div key={k.label} className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
-                  <div className="text-xs font-medium text-slate-500 uppercase tracking-wider">{k.label}</div>
-                  <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">{k.value}</div>
-                  <div className="text-xs text-slate-400 mt-1">{k.sub}</div>
-                </div>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
-                <h3 className="font-semibold text-slate-800 mb-4">Factory Maintenance Spend (PKR)</h3>
-                <div className="space-y-3">
-                  {state.factories.map((f) => {
-                    const spend = state.machines.filter((m) => m.factoryId === f.id).reduce((s, m) => s + m.costMTD, 0);
-                    const pct = Math.min(100, Math.round((spend / 700000) * 100));
-                    return (
-                      <div key={f.id}>
-                        <div className="flex justify-between text-sm mb-1">
-                          <span className="font-medium text-slate-700">{f.name}</span>
-                          <span className="tabular-nums font-semibold text-slate-900">{formatPKR(spend)}</span>
-                        </div>
-                        <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden">
-                          <div className="h-full bg-slate-900 rounded-full" style={{ width: `${pct}%` }} />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
-                <h3 className="font-semibold text-slate-800 mb-3">Emergency & Overdue PM Alerts</h3>
-                <div className="space-y-2.5">
-                  {emergencies.map((e) => (
-                    <div key={e.id} className="flex items-start gap-3 p-3 rounded-lg bg-rose-50 border border-rose-200 text-sm">
-                      <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                      <div>
-                        <div className="font-semibold text-rose-900 tabular-nums">{e.id} — {e.title}</div>
-                        <div className="text-xs text-rose-700">Auth: {e.emergencyAuth?.authorizer} • Status: {e.status}</div>
-                      </div>
-                    </div>
-                  ))}
-                  {overduePMs.map((p) => (
-                    <div key={p.id} className="flex items-start gap-3 p-3 rounded-lg bg-amber-50 border border-amber-200 text-sm">
-                      <CalendarClock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                      <div>
-                        <div className="font-semibold text-amber-900 tabular-nums">{p.id} — {p.title}</div>
-                        <div className="text-xs text-amber-700">Due {p.dueDate} • Assigned: {p.assigned}</div>
-                      </div>
-                    </div>
-                  ))}
-                  {emergencies.length === 0 && overduePMs.length === 0 && (
-                    <div className="text-sm text-slate-500">No critical alerts in selected factory scope.</div>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        );
-      }
+      case "dashboard":
+        return <MaintenanceDashboard factoryScope={factoryScope} onNavigate={setActiveModule} />;
 
       case "complaints":
         return <WorkOrders role={role} factoryScope={factoryScope} />;
@@ -781,248 +715,22 @@ export default function App({ userRole = "Management Viewer", userEmail = "", mo
         return <FactoryManagement role={role} />;
 
       case "machines":
-        return (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {filterByFactory(state.machines).map((m) => (
-              <div key={m.id} className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm flex flex-col justify-between gap-4">
-                <div>
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-xs font-semibold text-slate-600">{m.code} • {m.factoryId}</span>
-                    <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${m.criticality === "Critical" ? "bg-rose-100 text-rose-800" : "bg-slate-100 text-slate-700"}`}>
-                      {m.criticality}
-                    </span>
-                  </div>
-                  <h3 className="text-base font-bold text-slate-900 mt-1">{m.name}</h3>
-                  <p className="text-xs text-slate-500">{m.manufacturer} {m.model} • {m.dept} ({m.location})</p>
-                  <div className="grid grid-cols-3 gap-2 mt-4 text-xs bg-slate-50 p-3 rounded-lg">
-                    <div><span className="text-slate-400 block">Condition</span><strong className="text-slate-800">{m.condition}</strong></div>
-                    <div><span className="text-slate-400 block">Breakdowns</span><strong className="text-slate-800 tabular-nums">{m.breakdowns} ({m.downtimeHrs}h)</strong></div>
-                    <div><span className="text-slate-400 block">Cost MTD</span><strong className="text-slate-800 tabular-nums">{formatPKR(m.costMTD)}</strong></div>
-                  </div>
-                </div>
-                <button
-                  onClick={() => setQrMachine(m)}
-                  className="inline-flex items-center justify-center gap-2 w-full py-2 rounded-lg border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50"
-                >
-                  <QrCode className="w-4 h-4" /> View Machine QR Profile
-                </button>
-              </div>
-            ))}
-          </div>
-        );
-
-      case "machines":
         return <MachineRegister role={role} factoryScope={factoryScope} />;
 
       case "engineers":
-        return (
-          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
-            <table className="w-full text-sm text-left">
-              <thead className="bg-slate-50 border-b text-xs uppercase text-slate-500">
-                <tr><th className="px-4 py-3">Name</th><th className="px-4 py-3">Role</th><th className="px-4 py-3">Factory</th><th className="px-4 py-3">Department</th></tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {state.users.filter((u) => u.role.includes("Engineer") || u.role.includes("Manager")).map((u) => (
-                  <tr key={u.id}>
-                    <td className="px-4 py-3 font-medium text-slate-900">{u.name}</td>
-                    <td className="px-4 py-3">{u.role}</td>
-                    <td className="px-4 py-3">{u.factoryId}</td>
-                    <td className="px-4 py-3">{u.dept}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        );
+        return <EngineerDirectory factoryScope={factoryScope} />;
 
       case "pm":
-        return (
-          <div className="space-y-4">
-            <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto shadow-sm">
-              <table className="w-full text-sm text-left">
-                <thead className="bg-slate-50 border-b text-xs uppercase text-slate-500">
-                  <tr>
-                    <th className="px-4 py-3">PM ID</th><th className="px-4 py-3">Frequency</th><th className="px-4 py-3">Task</th>
-                    <th className="px-4 py-3">Due Date</th><th className="px-4 py-3">Readings</th><th className="px-4 py-3">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filterByFactory(state.pmSchedules).map((p) => {
-                    const overdue = !p.completed && p.dueDate < "2026-12-20";
-                    return (
-                      <tr key={p.id}>
-                        <td className="px-4 py-3 font-mono tabular-nums">{p.id}</td>
-                        <td className="px-4 py-3">{p.frequency}</td>
-                        <td className="px-4 py-3 font-medium">{p.title}</td>
-                        <td className={`px-4 py-3 tabular-nums ${overdue ? "text-rose-600 font-semibold" : ""}`}>{p.dueDate} {overdue && "(Overdue)"}</td>
-                        <td className="px-4 py-3">{p.readings}</td>
-                        <td className="px-4 py-3">
-                          {p.completed ? (
-                            <span className="inline-flex items-center gap-1 text-emerald-700 text-xs font-semibold"><CheckCircle2 className="w-4 h-4" /> Completed</span>
-                          ) : (
-                            <button
-                              onClick={() => {
-                                setState((prev) => ({
-                                  ...prev,
-                                  pmSchedules: prev.pmSchedules.map((x) => (x.id === p.id ? { ...x, completed: true, dueDate: "2026-12-27" } : x)),
-                                }));
-                                addAudit("PM_COMPLETE", `Completed ${p.id} and rolled next due date`);
-                                notify(`${p.id} completed; next due date scheduled`);
-                              }}
-                              className="px-3 py-1 rounded bg-slate-900 text-white text-xs font-medium"
-                            >
-                              Complete & Roll
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        );
-
-      case "store":
-      case "materials":
-      case "purchases":
-      case "vendors":
-        return <ProcurementManagement role={role} factoryScope={factoryScope} page={activeModule} />;
+        return <PreventiveMaintenance role={role} factoryScope={factoryScope} />;
 
       case "safety":
-        return (
-          <div className="space-y-4">
-            <div className="text-xs text-slate-500">Permit types supported: {PERMIT_TYPES.join(" • ")}</div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {filterByFactory(state.permits).map((ptw) => (
-                <div key={ptw.id} className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-xs font-bold">{ptw.id} • {ptw.type}</span>
-                    <span className={`text-xs px-2 py-0.5 rounded-full font-semibold ${ptw.cleared ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800"}`}>
-                      {ptw.cleared ? "Cleared" : "Gated / Pending"}
-                    </span>
-                  </div>
-                  <div className="text-xs text-slate-600">WO: <span className="font-mono">{ptw.woRef}</span> • Hazards: {ptw.hazards}</div>
-                  <div className="text-xs text-slate-500">Precautions: {ptw.precautions}</div>
-                  <button
-                    onClick={() => {
-                      if (!["Safety Officer", "Super Admin"].includes(role)) {
-                        notify("Only Safety Officer or Super Admin can toggle permit clearance.");
-                        return;
-                      }
-                      setState((prev) => ({
-                        ...prev,
-                        permits: prev.permits.map((x) => (x.id === ptw.id ? { ...x, cleared: !x.cleared, approvedBy: role } : x)),
-                      }));
-                      addAudit("PTW_CLEARANCE", `${ptw.id} cleared=${!ptw.cleared}`);
-                      notify(`${ptw.id} clearance updated`);
-                    }}
-                    className="mt-2 px-3 py-1.5 rounded-lg border text-xs font-medium hover:bg-slate-50"
-                  >
-                    Toggle Clearance Gate
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-        );
+        return <SafetyPermits role={role} factoryScope={factoryScope} />;
 
-      case "attendance":
-        return <EngineerAttendance role={role} factoryScope={factoryScope} />;
-
-      case "reports": {
-        const checkedCount = state.checklist.filter(Boolean).length;
-        return (
-          <div className="space-y-6">
-            <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <select value={reportType} onChange={(e) => setReportType(e.target.value)} className="border rounded-lg px-3 py-2 text-sm">
-                    <option value="complaints">Complaint & Cost Register</option>
-                    <option value="stock">Stock Balance (PKR)</option>
-                    <option value="breakdown">Breakdown & Downtime Report</option>
-                  </select>
-                  {reportType === "complaints" && (
-                    <select value={reportStatus} onChange={(e) => setReportStatus(e.target.value)} className="border rounded-lg px-3 py-2 text-sm">
-                      <option value="ALL">All Statuses</option>
-                      {WORKFLOW_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
-                    </select>
-                  )}
-                </div>
-                <div className="flex items-center gap-2">
-                  <button onClick={handleExportCSV} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-900 text-white text-xs font-medium">
-                    <Download className="w-3.5 h-3.5" /> Export CSV/Excel
-                  </button>
-                  <button onClick={() => window.print()} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-medium hover:bg-slate-50">
-                    <Printer className="w-3.5 h-3.5" /> Print / PDF
-                  </button>
-                </div>
-              </div>
-              <div className="text-xs text-slate-500">
-                Scope: <strong>{factoryScope}</strong> • Currency: <strong>PKR</strong> • Rows ready for export
-              </div>
-            </div>
-
-            <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
-              <div className="flex items-center justify-between mb-3">
-                <div>
-                  <h3 className="font-bold text-slate-900">18-Point Final Acceptance Checklist (Prototype QA Tracking)</h3>
-                  <p className="text-xs text-slate-500">Stored locally for QA verification; checking items does not alter backend behavior.</p>
-                </div>
-                <span className="text-sm font-bold tabular-nums px-3 py-1 rounded-full bg-slate-100 text-slate-800">{checkedCount}/18 checked</span>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                {CHECKLIST_18.map((item, idx) => {
-                  const done = state.checklist[idx];
-                  return (
-                    <button
-                      key={item}
-                      onClick={() =>
-                        setState((prev) => ({
-                          ...prev,
-                          checklist: prev.checklist.map((v, i) => (i === idx ? !v : v)),
-                        }))
-                      }
-                      className="flex items-start gap-2.5 text-left p-2.5 rounded-lg border border-slate-100 hover:bg-slate-50 text-xs"
-                    >
-                      {done ? <CheckSquare className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" /> : <Square className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />}
-                      <span className={done ? "text-slate-500 line-through" : "text-slate-700"}>{item}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        );
-      }
+      case "reports":
+        return <MaintenanceReports factoryScope={factoryScope} />;
 
       case "notifications":
-        return (
-          <div className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-100 shadow-sm">
-            {state.notifications.map((n) => (
-              <div key={n.id} className={`p-4 flex items-center justify-between ${n.read ? "opacity-60" : "bg-slate-50/70"}`}>
-                <div>
-                  <div className="font-semibold text-sm text-slate-900">{n.title}</div>
-                  <div className="text-xs text-slate-500">{n.detail} • {n.factoryId} • {n.ts}</div>
-                </div>
-                {!n.read && (
-                  <button
-                    onClick={() =>
-                      setState((prev) => ({
-                        ...prev,
-                        notifications: prev.notifications.map((x) => (x.id === n.id ? { ...x, read: true } : x)),
-                      }))
-                    }
-                    className="text-xs font-medium text-indigo-600 hover:underline"
-                  >
-                    Mark read
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        );
+        return <Notifications factoryScope={factoryScope} />;
 
       case "users":
         return <UserManagement role={role} />;
@@ -1151,7 +859,7 @@ export default function App({ userRole = "Management Viewer", userEmail = "", mo
 
         {/* Workspace */}
         <main className="flex-1 p-4 md:p-6 overflow-y-auto">
-          <div className="max-w-7xl mx-auto mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">Authenticated preview: login, account role and module switches use Supabase. Operational records shown in the current screens are still sample/demo data and are not yet live database records.</div>
+          <div className="max-w-7xl mx-auto mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">Live operational modules sync with Supabase. Data visibility and actions follow your assigned factory, department and role permissions.</div>
           <div className={deviceMode === "android" ? "max-w-md mx-auto bg-white rounded-3xl border-4 border-slate-900 shadow-xl p-4 space-y-4" : "max-w-7xl mx-auto"}>
             {deviceMode === "android" && (
               <div className="flex items-center justify-between bg-slate-900 text-white rounded-2xl px-3.5 py-2.5 text-xs">
@@ -1186,20 +894,15 @@ export default function App({ userRole = "Management Viewer", userEmail = "", mo
         </main>
       </div>
 
-      {/* Notifications Drawer */}
+      {/* Live Notifications Drawer */}
       {notifOpen && (
         <div className="fixed inset-0 z-50 bg-black/30 flex justify-end" onClick={() => setNotifOpen(false)}>
-          <div className="w-full max-w-sm bg-white h-full p-4 shadow-2xl space-y-3 overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between border-b pb-2.5">
-              <h3 className="font-bold text-sm">Notifications ({unreadCount} unread)</h3>
+          <div className="w-full max-w-2xl bg-white h-full p-4 shadow-2xl overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between border-b pb-3 mb-4">
+              <h3 className="font-bold text-sm">Notifications</h3>
               <button onClick={() => setNotifOpen(false)}><X className="w-4 h-4" /></button>
             </div>
-            {state.notifications.map((n) => (
-              <div key={n.id} className="p-3 rounded-lg border border-slate-100 text-xs space-y-1">
-                <div className="font-semibold text-slate-900">{n.title}</div>
-                <div className="text-slate-500">{n.detail}</div>
-              </div>
-            ))}
+            <Notifications factoryScope={factoryScope} />
           </div>
         </div>
       )}
