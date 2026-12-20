@@ -1,5 +1,6 @@
 import React,{useCallback,useEffect,useMemo,useState} from "react";
 import {supabase} from "../lib/supabase";
+import BreakdownAnalytics from "./BreakdownAnalytics.jsx";
 const money=v=>"PKR "+Number(v||0).toLocaleString("en-PK",{maximumFractionDigits:2});
 export default function MaintenanceDashboard({factoryScope="ALL",onNavigate}){
  const [data,setData]=useState({work:[],pm:[],machines:[],stock:[],permits:[],requests:[],pos:[]}),[loading,setLoading]=useState(true),[error,setError]=useState("");
@@ -49,5 +50,6 @@ export default function MaintenanceDashboard({factoryScope="ALL",onNavigate}){
    </div>
    <div className="flex flex-wrap gap-2">{[["complaints","Work Orders"],["pm","Preventive Maintenance"],["store","Maintenance Store"],["reports","Reports"]].map(([id,label])=><button key={id} onClick={()=>onNavigate?.(id)} className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white">{label}</button>)}</div>
   </>}
+  <BreakdownAnalytics factoryScope={factoryScope}/>
  </div>;
 }
