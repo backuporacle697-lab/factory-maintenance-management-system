@@ -1,7 +1,8 @@
 name: FMMS Android APK
 
 on:
-  # Android packaging is intentionally manual; web commits must not start APK builds.
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
