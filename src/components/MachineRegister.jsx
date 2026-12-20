@@ -84,9 +84,20 @@ export default function MachineRegister({ role, factoryScope = "ALL", machineTok
     setNotice("");
   };
 
+  const setMachineActive = async (machine) => {
+    const nextActive = !machine.active;
+    setSaving(true); setError(""); setNotice("");
+    const { data, error: updateError } = await supabase.from("machines").update({ active: nextActive }).eq("id", machine.id).select("id").maybeSingle();
+    if (updateError) setError(updateError.message);
+    else if (!data) setError("No machine status was changed. Check your department and edit permissions.");
+    else { setNotice(nextActive ? "Machine reactivated. Historical records retained." : "Machine deactivated. Historical records retained."); await load(); }
+    setSaving(false);
+  };
+
   const save = async (event) => {
     event.preventDefault();
     setSaving(true); setError(""); setNotice("");
+    if (photoFile && (!["image/jpeg", "image/png", "image/webp"].includes(photoFile.type) || photoFile.size > 10 * 1024 * 1024)) { setError("Machine photo must be JPG, PNG or WebP and no larger than 10 MB."); setSaving(false); return; }
     let technicalSpecs;
     try { technicalSpecs = JSON.parse(form.technical_specs || "{}"); if (!technicalSpecs || Array.isArray(technicalSpecs) || typeof technicalSpecs !== "object") throw new Error("Technical specs must be a JSON object."); } catch (parseError) { setError("Technical specifications must be valid JSON: " + parseError.message); setSaving(false); return; }
     const payload = {
@@ -203,7 +214,7 @@ export default function MachineRegister({ role, factoryScope = "ALL", machineTok
           <table className="w-full min-w-[900px] text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="p-3">Code / Machine</th><th className="p-3">Factory / Department</th><th className="p-3">Manufacturer / Model</th><th className="p-3">Serial / Location</th><th className="p-3">Criticality</th><th className="p-3">Condition</th><th className="p-3">Status</th><th className="p-3">Warranty</th><th className="p-3">Actions</th></tr></thead>
             <tbody className="divide-y divide-slate-100">
-              {scopedMachines.map((m) => <tr key={m.id} className="hover:bg-slate-50"><td className="p-3"><div className="flex items-center gap-2">{photoUrls[m.photo_path]&&<img src={photoUrls[m.photo_path]} alt={m.name} className="h-10 w-10 rounded border object-cover"/>}<div><div className="font-mono font-semibold">{m.machine_code}</div><div className="text-slate-700">{m.name}</div></div></div></td><td className="p-3"><div>{factoryName(m.factory_id)}</div><div className="text-xs text-slate-500">{departmentName(m.department_id)}</div></td><td className="p-3">{m.manufacturer || "—"}<div className="text-xs text-slate-500">{m.model || "—"}</div></td><td className="p-3">{m.serial_number || "—"}<div className="text-xs text-slate-500">{m.location || "—"}</div></td><td className="p-3">{m.criticality}</td><td className="p-3">{m.condition}</td><td className="p-3">{m.active ? "Active" : "Inactive"}</td><td className="p-3">{m.warranty_expiry || "—"}</td><td className="p-3"><div className="flex gap-1"><button onClick={() => setQrMachine(m)} className="rounded border px-2 py-1 text-xs">QR</button>{canViewHistory && <button onClick={() => openHistory(m)} className="rounded border px-2 py-1 text-xs">History</button>}{canEdit && <button onClick={() => startEdit(m)} className="rounded border px-2 py-1 text-xs">Edit</button>}</div></td></tr>)}
+              {scopedMachines.map((m) => <tr key={m.id} className="hover:bg-slate-50"><td className="p-3"><div className="flex items-center gap-2">{photoUrls[m.photo_path]&&<img src={photoUrls[m.photo_path]} alt={m.name} className="h-10 w-10 rounded border object-cover"/>}<div><div className="font-mono font-semibold">{m.machine_code}</div><div className="text-slate-700">{m.name}</div></div></div></td><td className="p-3"><div>{factoryName(m.factory_id)}</div><div className="text-xs text-slate-500">{departmentName(m.department_id)}</div></td><td className="p-3">{m.manufacturer || "—"}<div className="text-xs text-slate-500">{m.model || "—"}</div></td><td className="p-3">{m.serial_number || "—"}<div className="text-xs text-slate-500">{m.location || "—"}</div></td><td className="p-3">{m.criticality}</td><td className="p-3">{m.condition}</td><td className="p-3">{m.active ? "Active" : "Inactive"}</td><td className="p-3">{m.warranty_expiry || "—"}</td><td className="p-3"><div className="flex gap-1"><button onClick={() => setQrMachine(m)} className="rounded border px-2 py-1 text-xs">QR</button>{canViewHistory && <button onClick={() => openHistory(m)} className="rounded border px-2 py-1 text-xs">History</button>}{canEdit && <><button onClick={() => startEdit(m)} className="rounded border px-2 py-1 text-xs">Edit</button><button disabled={saving} onClick={() => setMachineActive(m)} className="rounded border px-2 py-1 text-xs">{m.active ? "Deactivate" : "Reactivate"}</button></>}</div></td></tr>)}
               {scopedMachines.length === 0 && <tr><td colSpan={9} className="p-8 text-center text-slate-500">No machine records found in this factory scope.</td></tr>}
             </tbody>
           </table>
