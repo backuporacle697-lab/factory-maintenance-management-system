@@ -35,6 +35,7 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
   const [safetyPermits, setSafetyPermits] = useState([]);
   const [canCreatePermit, setCanCreatePermit] = useState(false);
   const [canApprovePermit, setCanApprovePermit] = useState(false);
+  const [canViewPermit, setCanViewPermit] = useState(false);
   const [permitForm, setPermitForm] = useState({ permit_type: "Electrical permit", hazards: "", precautions: "" });
   const [assignedEngineer, setAssignedEngineer] = useState("");
   const [logForm, setLogForm] = useState(LOG_EMPTY);
@@ -49,7 +50,7 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
 
   const load = useCallback(async () => {
     setLoading(true); setError("");
-    const [user, f, d, m, o, w, p, a, e, er, sc, sa] = await Promise.all([
+    const [user, f, d, m, o, w, p, a, e, er, sc, sa, sv] = await Promise.all([
       supabase.auth.getUser(),
       supabase.from("factories").select("id,code,name,complaint_prefix,active").eq("active", true).order("name"),
       supabase.from("departments").select("id,factory_id,name,can_raise_complaints,active").eq("active", true).order("name"),
@@ -67,8 +68,10 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
         supabase.from("role_permissions").select("allowed").eq("role", role).eq("module_key", "safety").eq("action_key", "create").eq("allowed", true).limit(1),
       role === "Super Admin" ? Promise.resolve({ data: [{ allowed: true }], error: null }) :
         supabase.from("role_permissions").select("allowed").eq("role", role).eq("module_key", "safety").eq("action_key", "approve").eq("allowed", true).limit(1),
+      role === "Super Admin" ? Promise.resolve({ data: [{ allowed: true }], error: null }) :
+        supabase.from("role_permissions").select("allowed").eq("role", role).eq("module_key", "safety").eq("action_key", "view").eq("allowed", true).limit(1),
     ]);
-    const failed = [f,d,m,o,w,p,a,e,er,sc,sa].find((x) => x.error);
+    const failed = [f,d,m,o,w,p,a,e,er,sc,sa,sv].find((x) => x.error);
     if (failed) setError(failed.error.message || "Unable to load work order data. Check your access permissions.");
     setCurrentUserId(user.data?.user?.id || "");
     setFactories(f.data || []);
@@ -84,6 +87,7 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
     setCanVerify(role === "Super Admin" || role === "Factory Manager");
     setCanCreatePermit(role === "Super Admin" || Boolean(sc.data?.length));
     setCanApprovePermit(role === "Super Admin" || Boolean(sa.data?.length));
+    setCanViewPermit(role === "Super Admin" || Boolean(sv.data?.length));
     const roleRows = er.data || [];
     const ids = [...new Set(roleRows.map((row) => row.user_id))];
     if (ids.length) {
@@ -116,7 +120,7 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
     const [l, a, sp] = await Promise.all([
       supabase.from("work_order_logs").select("id,engineer_id,logged_at,arrival_location,inspection,diagnosis,work_performed,parts_used,labor_hours,testing,completion_report").eq("work_order_id", workOrderId).order("logged_at", { ascending: false }),
       supabase.from("work_order_attachments").select("id,storage_path,caption,uploaded_by,created_at").eq("work_order_id", workOrderId).order("created_at", { ascending: false }),
-      supabase.from("safety_permits").select("id,permit_type,hazards,precautions,approved_by,approved_at,cleared,created_at").eq("work_order_id", workOrderId).order("created_at", { ascending: false }),
+      canViewPermit ? supabase.from("safety_permits").select("id,permit_type,hazards,precautions,approved_by,approved_at,cleared,created_at").eq("work_order_id", workOrderId).order("created_at", { ascending: false }) : Promise.resolve({ data: [], error: null }),
     ]);
     if (l.error || a.error || sp.error) setError(l.error?.message || a.error?.message || sp.error?.message || "Unable to load work order history.");
     setLogs(l.data || []);
@@ -127,9 +131,9 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
     }));
     setAttachments(signed);
     setDetailsLoading(false);
-  }, []);
+  }, [canViewPermit]);
 
-  useEffect(() => { if (selectedId) loadDetails(selectedId); else { setLogs([]); setAttachments([]); } }, [selectedId, loadDetails]);
+  useEffect(() => { if (selectedId) loadDetails(selectedId); else { setLogs([]); setAttachments([]); setSafetyPermits([]); } }, [selectedId, loadDetails]);
 
   const openForm = () => {
     const factory = visibleFactories[0];
@@ -331,7 +335,7 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
           <button disabled={saving || !assignedEngineer} className="rounded-lg bg-slate-900 px-4 py-2 text-sm text-white disabled:opacity-50">Save assignment</button>
         </form>}
 
-        {selectedOrder.requires_safety_permit && <div className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
+        {selectedOrder.requires_safety_permit && canViewPermit && <div className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
           <div><div className="text-sm font-semibold">Safety permit gate</div><p className="text-xs text-amber-800">Engineer work logs are blocked until at least one permit is recorded and every permit is cleared.</p></div>
           {safetyPermits.length ? <div className="space-y-2">{safetyPermits.map((permit) => <div key={permit.id} className="flex flex-wrap items-start justify-between gap-2 rounded-lg border bg-white p-3 text-sm">
             <div><strong>{permit.permit_type}</strong><div className="text-xs text-slate-600">Hazards: {permit.hazards || "—"}</div><div className="text-xs text-slate-600">Precautions: {permit.precautions || "—"}</div><div className="text-xs text-slate-500">{permit.cleared ? `Cleared ${dateTime(permit.approved_at)}` : "Awaiting safety clearance"}</div></div>
