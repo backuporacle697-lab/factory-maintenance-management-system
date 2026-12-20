@@ -15,7 +15,8 @@ export default function MaintenanceDashboard({factoryScope="ALL",onNavigate}){
    supabase.from("purchase_orders").select("id,factory_id,status,total_pkr")
   ]);
   const bad=results.find(x=>x.error);if(bad)setError(bad.error.message);
-  setData({work:results[0].data||[],pm:results[1].data||[],machines:results[2].data||[],stock:results[3].data||[],permits:results[4].data||[],requests:results[5].data||[],pos:results[6].data||[]});
+  const orderFactory=Object.fromEntries((results[0].data||[]).map(x=>[x.id,x.factory_id]));
+  setData({work:results[0].data||[],pm:results[1].data||[],machines:results[2].data||[],stock:results[3].data||[],permits:(results[4].data||[]).map(x=>({...x,factory_id:orderFactory[x.work_order_id]})),requests:results[5].data||[],pos:results[6].data||[]});
   setLoading(false);
  },[]);
  useEffect(()=>{load();},[load]);
@@ -33,7 +34,7 @@ export default function MaintenanceDashboard({factoryScope="ALL",onNavigate}){
   ["Open purchase orders",pos.filter(x=>!["Received","Cancelled","Rejected"].includes(x.status)).length]
  ];
  const spend=w.reduce((s,x)=>s+Number(x.estimated_cost_pkr||0),0);
- const cleared=data.permits.filter(x=>x.cleared).length;
+ const permits=scoped(data.permits);\n const cleared=permits.filter(x=>x.cleared).length;
  return <div className="space-y-5">
   <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-bold">Maintenance Dashboard</h2><p className="text-xs text-slate-500">Live operational indicators from your permitted factories. Estimated work-order cost is not actual posted expenditure.</p></div><button onClick={load} disabled={loading} className="rounded-lg border px-3 py-2 text-sm">Refresh</button></div>
   {error&&<div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</div>}
@@ -41,7 +42,7 @@ export default function MaintenanceDashboard({factoryScope="ALL",onNavigate}){
    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{stats.map(([label,value])=><div key={label} className="rounded-xl border bg-white p-4 shadow-sm"><div className="text-xs text-slate-500">{label}</div><div className="mt-1 text-2xl font-bold tabular-nums">{value}</div></div>)}</div>
    <div className="grid gap-4 lg:grid-cols-2">
     <section className="rounded-xl border bg-white p-4"><h3 className="font-semibold">Work order status</h3><div className="mt-3 space-y-2">{[...new Set(w.map(x=>x.status))].sort().map(s=><div key={s} className="flex justify-between border-b py-2 text-sm"><span>{s}</span><b>{w.filter(x=>x.status===s).length}</b></div>)}{!w.length&&<p className="text-sm text-slate-500">No work orders recorded.</p>}</div></section>
-    <section className="rounded-xl border bg-white p-4"><h3 className="font-semibold">Operational alerts</h3><div className="mt-3 space-y-3 text-sm"><div className="flex justify-between"><span>Safety permits awaiting clearance</span><b className="text-rose-700">{data.permits.filter(x=>!x.cleared).length}</b></div><div className="flex justify-between"><span>Items at / below minimum stock</span><b className="text-amber-700">{stock.filter(x=>Number(x.quantity)<=Number(x.minimum_level)).length}</b></div><div className="flex justify-between"><span>Work-order estimated cost</span><b>{money(spend)}</b></div><div className="flex justify-between"><span>Safety permits cleared</span><b className="text-emerald-700">{cleared}</b></div></div></section>
+    <section className="rounded-xl border bg-white p-4"><h3 className="font-semibold">Operational alerts</h3><div className="mt-3 space-y-3 text-sm"><div className="flex justify-between"><span>Safety permits awaiting clearance</span><b className="text-rose-700">{permits.filter(x=>!x.cleared).length}</b></div><div className="flex justify-between"><span>Items at / below minimum stock</span><b className="text-amber-700">{stock.filter(x=>Number(x.quantity)<=Number(x.minimum_level)).length}</b></div><div className="flex justify-between"><span>Work-order estimated cost</span><b>{money(spend)}</b></div><div className="flex justify-between"><span>Safety permits cleared</span><b className="text-emerald-700">{cleared}</b></div></div></section>
    </div>
    <div className="flex flex-wrap gap-2">{[["complaints","Work Orders"],["pm","Preventive Maintenance"],["store","Maintenance Store"],["reports","Reports"]].map(([id,label])=><button key={id} onClick={()=>onNavigate?.(id)} className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white">{label}</button>)}</div>
   </>}
