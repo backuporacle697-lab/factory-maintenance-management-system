@@ -10,7 +10,7 @@ export default function UserManagement({ role = 'Management Viewer' }) {
   const [users,setUsers]=useState([]),[assignments,setAssignments]=useState([]),[factories,setFactories]=useState([]),[departments,setDepartments]=useState([]);
   const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
   const [form,setForm]=useState({email:'',username:'',full_name:'',role:'Maintenance Engineer',factory_id:'',department_id:''});
-  const [edit,setEdit]=useState(null),[assign,setAssign]=useState(null);
+  const [edit,setEdit]=useState(null),[assign,setAssign]=useState(null),[passwordEdit,setPasswordEdit]=useState(null);
 
   const load=useCallback(async()=>{
     setLoading(true);setError('');
@@ -41,6 +41,11 @@ export default function UserManagement({ role = 'Management Viewer' }) {
     e.preventDefault();if(!edit)return;setBusy(true);setError('');
     try{const result=await invoke({action:'update_user',user_id:edit.id,full_name:edit.full_name,username:edit.username,active:edit.active});setNotice(result.message);setEdit(null);await load();}
     catch(err){setError(err.message||'Could not update user.');}finally{setBusy(false);}
+  }
+  async function savePassword(e){
+    e.preventDefault();if(!passwordEdit)return;setBusy(true);setError("");setNotice("");
+    try{const result=await invoke({action:"set_password",user_id:passwordEdit.id,password:passwordEdit.password});setNotice(result.message);setPasswordEdit(null);}
+    catch(err){setError(err.message||"Could not change user password.");}finally{setBusy(false);}
   }
   async function addAssignment(e){
     e.preventDefault();if(!assign)return;setBusy(true);setError('');
@@ -81,8 +86,9 @@ export default function UserManagement({ role = 'Management Viewer' }) {
         return <section key={u.id} className="rounded-xl border bg-white p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div><p className="font-semibold text-slate-900">{u.full_name}</p><p className="text-sm text-slate-500">{u.email} · Username: {u.username||"Not set"}</p><span className={u.active?'mt-1 inline-block rounded-full bg-emerald-50 px-2 py-0.5 text-xs text-emerald-700':'mt-1 inline-block rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-500'}>{u.active?'Active':'Inactive'}</span></div>
-            <div className="flex gap-2"><button onClick={()=>setEdit({...u})} className="rounded-lg border px-3 py-1.5 text-xs font-semibold">Edit profile</button><button onClick={()=>setAssign({user_id:u.id,role:'Maintenance Engineer',factory_id:'',department_id:''})} className="rounded-lg border px-3 py-1.5 text-xs font-semibold">Add role</button></div>
+            <div className="flex gap-2"><button onClick={()=>setEdit({...u})} className="rounded-lg border px-3 py-1.5 text-xs font-semibold">Edit profile</button><button onClick={()=>setPasswordEdit({id:u.id,name:u.full_name,password:""})} className="rounded-lg border px-3 py-1.5 text-xs font-semibold">Change password</button><button onClick={()=>setAssign({user_id:u.id,role:'Maintenance Engineer',factory_id:'',department_id:''})} className="rounded-lg border px-3 py-1.5 text-xs font-semibold">Add role</button></div>
           </div>
+          {passwordEdit?.id===u.id&&<form onSubmit={savePassword} className="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 p-3"><span className="text-xs font-semibold">Set new password for {u.full_name}</span><input className={input+" min-w-48 flex-1"} type="password" required minLength={10} autoComplete="new-password" placeholder="New password (min. 10 characters)" value={passwordEdit.password} onChange={e=>setPasswordEdit(p=>({...p,password:e.target.value}))}/><button className={primary} disabled={busy}>Update password</button><button type="button" onClick={()=>setPasswordEdit(null)} className="rounded-lg border bg-white px-3 py-2 text-sm">Cancel</button></form>}
           {edit?.id===u.id&&<form onSubmit={saveUser} className="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 p-3"><input className={input+' min-w-48 flex-1'} required value={edit.full_name} onChange={e=>setEdit(p=>({...p,full_name:e.target.value}))}/><input className={input+" min-w-40 flex-1"} required minLength={3} maxLength={32} pattern="[A-Za-z0-9._-]+" placeholder="Username" value={edit.username||""} onChange={e=>setEdit(p=>({...p,username:e.target.value}))}/><label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={edit.active} onChange={e=>setEdit(p=>({...p,active:e.target.checked}))}/> Active</label><button className={primary} disabled={busy}>Save</button><button type="button" onClick={()=>setEdit(null)} className="rounded-lg border px-3 py-2 text-sm">Cancel</button></form>}
           {assign?.user_id===u.id&&<form onSubmit={addAssignment} className="mt-3 grid grid-cols-1 gap-2 rounded-lg bg-slate-50 p-3 md:grid-cols-4">
             <select className={input} value={assign.role} onChange={e=>setAssign(p=>({...p,role:e.target.value}))}>{roles.map(x=><option key={x}>{x}</option>)}</select>
