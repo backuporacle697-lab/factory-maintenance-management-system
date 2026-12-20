@@ -25,6 +25,7 @@ export default function MachineRegister({ role, factoryScope = "ALL", machineTok
   const [historyLoading, setHistoryLoading] = useState(false);
   const [photoFile,setPhotoFile]=useState(null);
   const [photoUrls,setPhotoUrls]=useState({});
+  const [canViewHistory,setCanViewHistory]=useState(role==="Super Admin");
 
   const canCreate = role === "Super Admin" || permissions.includes("create");
   const canEdit = role === "Super Admin" || permissions.includes("edit");
@@ -40,15 +41,16 @@ export default function MachineRegister({ role, factoryScope = "ALL", machineTok
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
-    const [f, d, m, p] = await Promise.all([
+    const [f, d, m, p, h] = await Promise.all([
       supabase.from("factories").select("id,code,name,active").eq("active", true).order("name"),
       supabase.from("departments").select("id,factory_id,name,active").eq("active", true).order("name"),
       supabase.from("machines").select("id,factory_id,department_id,machine_code,name,manufacturer,model,serial_number,location,criticality,condition,active,qr_token,created_at,description,purchase_date,installation_date,warranty_expiry,rated_capacity,technical_specs,photo_path").order("machine_code"),
       role === "Super Admin"
         ? Promise.resolve({ data: [{ action_key: "create" }, { action_key: "edit" }], error: null })
         : supabase.from("role_permissions").select("action_key").eq("role", role).eq("module_key", "machines").in("action_key", ["create", "edit"]).eq("allowed", true),
+      role === "Super Admin" ? Promise.resolve({data:[{allowed:true}],error:null}) : supabase.from("role_permissions").select("allowed").eq("role",role).eq("module_key","complaints").eq("action_key","view").eq("allowed",true).limit(1),
     ]);
-    const firstError = f.error || d.error || m.error || p.error;
+    const firstError = f.error || d.error || m.error || p.error || h.error;
     if (firstError) setError(firstError.message || "Could not load machine register. Check your access permissions.");
     setFactories(f.data || []);
     setDepartments(d.data || []);
@@ -56,6 +58,7 @@ export default function MachineRegister({ role, factoryScope = "ALL", machineTok
     const photoPaths=(m.data||[]).map(x=>x.photo_path).filter(Boolean);
     if(photoPaths.length){const {data:urls}=await supabase.storage.from("fmms-machine-photos").createSignedUrls(photoPaths,3600);setPhotoUrls(Object.fromEntries((urls||[]).map(x=>[x.path,x.signedUrl])));}else setPhotoUrls({});
     setPermissions((p.data || []).map((x) => x.action_key));
+    setCanViewHistory(!!h.data?.length);
     setLoading(false);
   }, [role]);
 
@@ -200,7 +203,7 @@ export default function MachineRegister({ role, factoryScope = "ALL", machineTok
           <table className="w-full min-w-[900px] text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="p-3">Code / Machine</th><th className="p-3">Factory / Department</th><th className="p-3">Manufacturer / Model</th><th className="p-3">Serial / Location</th><th className="p-3">Criticality</th><th className="p-3">Condition</th><th className="p-3">Status</th><th className="p-3">Warranty</th><th className="p-3">Actions</th></tr></thead>
             <tbody className="divide-y divide-slate-100">
-              {scopedMachines.map((m) => <tr key={m.id} className="hover:bg-slate-50"><td className="p-3"><div className="flex items-center gap-2">{photoUrls[m.photo_path]&&<img src={photoUrls[m.photo_path]} alt={m.name} className="h-10 w-10 rounded border object-cover"/>}<div><div className="font-mono font-semibold">{m.machine_code}</div><div className="text-slate-700">{m.name}</div></div></div></td><td className="p-3"><div>{factoryName(m.factory_id)}</div><div className="text-xs text-slate-500">{departmentName(m.department_id)}</div></td><td className="p-3">{m.manufacturer || "—"}<div className="text-xs text-slate-500">{m.model || "—"}</div></td><td className="p-3">{m.serial_number || "—"}<div className="text-xs text-slate-500">{m.location || "—"}</div></td><td className="p-3">{m.criticality}</td><td className="p-3">{m.condition}</td><td className="p-3">{m.active ? "Active" : "Inactive"}</td><td className="p-3">{m.warranty_expiry || "—"}</td><td className="p-3"><div className="flex gap-1"><button onClick={() => setQrMachine(m)} className="rounded border px-2 py-1 text-xs">QR</button><button onClick={() => openHistory(m)} className="rounded border px-2 py-1 text-xs">History</button>{canEdit && <button onClick={() => startEdit(m)} className="rounded border px-2 py-1 text-xs">Edit</button>}</div></td></tr>)}
+              {scopedMachines.map((m) => <tr key={m.id} className="hover:bg-slate-50"><td className="p-3"><div className="flex items-center gap-2">{photoUrls[m.photo_path]&&<img src={photoUrls[m.photo_path]} alt={m.name} className="h-10 w-10 rounded border object-cover"/>}<div><div className="font-mono font-semibold">{m.machine_code}</div><div className="text-slate-700">{m.name}</div></div></div></td><td className="p-3"><div>{factoryName(m.factory_id)}</div><div className="text-xs text-slate-500">{departmentName(m.department_id)}</div></td><td className="p-3">{m.manufacturer || "—"}<div className="text-xs text-slate-500">{m.model || "—"}</div></td><td className="p-3">{m.serial_number || "—"}<div className="text-xs text-slate-500">{m.location || "—"}</div></td><td className="p-3">{m.criticality}</td><td className="p-3">{m.condition}</td><td className="p-3">{m.active ? "Active" : "Inactive"}</td><td className="p-3">{m.warranty_expiry || "—"}</td><td className="p-3"><div className="flex gap-1"><button onClick={() => setQrMachine(m)} className="rounded border px-2 py-1 text-xs">QR</button><button onClick={() => openHistory(m)} className="rounded border px-2 py-1 text-xs">History</button>{canViewHistory && <button onClick={() => openHistory(m)} className="rounded border px-2 py-1 text-xs">History</button>}{canEdit && <button onClick={() => startEdit(m)} className="rounded border px-2 py-1 text-xs">Edit</button>}</div></td></tr>)}
               {scopedMachines.length === 0 && <tr><td colSpan={9} className="p-8 text-center text-slate-500">No machine records found in this factory scope.</td></tr>}
             </tbody>
           </table>
