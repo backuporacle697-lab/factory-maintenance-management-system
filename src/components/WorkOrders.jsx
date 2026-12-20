@@ -18,6 +18,7 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
   const [options, setOptions] = useState({ category: [], priority: [], work_type: [] });
   const [orders, setOrders] = useState([]);
   const [canCreate, setCanCreate] = useState(false);
+  const [canApprove, setCanApprove] = useState(false);
   const [form, setForm] = useState(EMPTY);
   const [showForm, setShowForm] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -28,7 +29,7 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
-    const [f, d, m, o, w, p] = await Promise.all([
+    const [f, d, m, o, w, p, a] = await Promise.all([
       supabase.from("factories").select("id,code,name,complaint_prefix,active").eq("active", true).order("name"),
       supabase.from("departments").select("id,factory_id,name,can_raise_complaints,active").eq("active", true).eq("can_raise_complaints", true).order("name"),
       supabase.from("machines").select("id,factory_id,department_id,machine_code,name,active").eq("active", true).order("machine_code"),
@@ -37,8 +38,11 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
       role === "Super Admin"
         ? Promise.resolve({ data: [{ allowed: true }], error: null })
         : supabase.from("role_permissions").select("allowed").eq("role", role).eq("module_key", "complaints").eq("action_key", "create").eq("allowed", true).limit(1),
+      role === "Super Admin"
+        ? Promise.resolve({ data: [{ allowed: true }], error: null })
+        : supabase.from("role_permissions").select("allowed").eq("role", role).eq("module_key", "complaints").eq("action_key", "approve").eq("allowed", true).limit(1),
     ]);
-    const failed = [f, d, m, o, w, p].find((x) => x.error);
+    const failed = [f, d, m, o, w, p, a].find((x) => x.error);
     if (failed) setError(failed.error.message || "Unable to load work orders. Check your factory and department access.");
     setFactories(f.data || []);
     setDepartments(d.data || []);
@@ -48,6 +52,7 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
     setOptions(nextOptions);
     setOrders(w.data || []);
     setCanCreate(role === "Super Admin" || Boolean(p.data?.length));
+    setCanApprove(role === "Super Admin" || Boolean(a.data?.length));
     setLoading(false);
   }, [role]);
 
@@ -116,6 +121,19 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
       setNotice(`${number} created successfully.`);
       setShowForm(false);
       setForm(EMPTY);
+      await load();
+    }
+    setSaving(false);
+  };
+
+  const approveOrder = async (workOrder) => {
+    if (!canApprove || saving) return;
+    setSaving(true); setError(""); setNotice("");
+    const action = workOrder.is_emergency ? "approve_emergency_work_order" : "approve_work_order";
+    const { error: actionError } = await supabase.rpc(action, { p_work_order_id: workOrder.id });
+    if (actionError) setError(actionError.message);
+    else {
+      setNotice(workOrder.is_emergency ? "Emergency post-approval recorded." : "Work order approved. It may now proceed to maintenance.");
       await load();
     }
     setSaving(false);
@@ -199,7 +217,7 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
 
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
         {loading ? <div className="p-6 text-sm text-slate-500">Loading work orders…</div> : <table className="w-full min-w-[900px] text-left text-sm">
-          <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="p-3">Complaint no.</th><th className="p-3">Factory / Department</th><th className="p-3">Complaint / Machine</th><th className="p-3">Category / Work type</th><th className="p-3">Priority</th><th className="p-3">Status</th><th className="p-3 text-right">Est. cost</th></tr></thead>
+          <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="p-3">Complaint no.</th><th className="p-3">Factory / Department</th><th className="p-3">Complaint / Machine</th><th className="p-3">Category / Work type</th><th className="p-3">Priority</th><th className="p-3">Status</th><th className="p-3 text-right">Est. cost</th>{canApprove && <th className="p-3">Approval</th>}</tr></thead>
           <tbody className="divide-y divide-slate-100">
             {visibleOrders.map((wo) => <tr key={wo.id} className="hover:bg-slate-50">
               <td className="p-3 whitespace-nowrap font-mono font-semibold">{displayNo(wo)}{wo.is_emergency && <span className="ml-2 rounded bg-rose-100 px-1.5 py-0.5 text-[10px] text-rose-800">EMERGENCY</span>}</td>
@@ -207,8 +225,9 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
               <td className="p-3">{wo.title}<div className="text-xs text-slate-500">{machineName(wo.machine_id)}</div></td>
               <td className="p-3">{wo.category || "—"}<div className="text-xs text-slate-500">{wo.work_type || "—"}</div></td>
               <td className="p-3">{wo.priority}</td><td className="p-3">{wo.status}</td><td className="p-3 text-right tabular-nums">{money(wo.estimated_cost_pkr)}</td>
+              {canApprove && <td className="p-3">{!wo.is_emergency && wo.status === "Pending approval" ? <button disabled={saving} onClick={() => approveOrder(wo)} className="rounded border border-blue-200 px-2.5 py-1 text-xs font-medium text-blue-700 disabled:opacity-50">Approve</button> : wo.is_emergency && !wo.emergency_post_approved ? <button disabled={saving} onClick={() => approveOrder(wo)} className="rounded border border-rose-200 px-2.5 py-1 text-xs font-medium text-rose-700 disabled:opacity-50">Post-approve</button> : <span className="text-xs text-slate-400">—</span>}</td>}
             </tr>)}
-            {visibleOrders.length === 0 && <tr><td colSpan="7" className="p-8 text-center text-slate-500">No live work orders are available in this factory scope.</td></tr>}
+            {visibleOrders.length === 0 && <tr><td colSpan={canApprove ? 8 : 7} className="p-8 text-center text-slate-500">No live work orders are available in this factory scope.</td></tr>}
           </tbody>
         </table>}
       </div>
