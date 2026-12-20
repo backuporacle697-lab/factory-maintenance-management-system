@@ -12,7 +12,7 @@ export default function PreventiveMaintenance({ role, factoryScope = "ALL" }) {
   const [factoryId,setFactoryId]=useState(factoryScope==="ALL"?"":factoryScope),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false);
   const [error,setError]=useState(""),[notice,setNotice]=useState(""),[showHistory,setShowHistory]=useState(false),[showCosts,setShowCosts]=useState(false),[costFrom,setCostFrom]=useState(""),[costTo,setCostTo]=useState("");
   const [editing,setEditing]=useState(null),[completing,setCompleting]=useState(null);
-  const empty={machine_id:"",title:"",frequency:"Monthly",due_date:new Date().toISOString().slice(0,10),assigned_to:""};
+  const empty={machine_id:"",title:"",frequency:"Monthly",due_date:new Date().toISOString().slice(0,10),assigned_to:"",requires_safety_permit:false};
   const [form,setForm]=useState(empty),[completion,setCompletion]=useState({summary:"",readings:"",notes:""});
 
   const load=useCallback(async()=>{
@@ -57,15 +57,15 @@ export default function PreventiveMaintenance({ role, factoryScope = "ALL" }) {
   const dueSoon=scopedRows.filter(x=>x.due_date>=today&&x.due_date<new Date(Date.now()+7*86400000).toISOString().slice(0,10)).length;
   const openForm=(row=null)=>{
     setEditing(row);
-    setForm(row?{machine_id:row.machine_id,title:row.title,frequency:row.frequency,due_date:row.due_date,assigned_to:row.assigned_to||""}:{...empty,machine_id:machines.find(x=>x.factory_id===factoryId)?.id||""});
+    setForm(row?{machine_id:row.machine_id,title:row.title,frequency:row.frequency,due_date:row.due_date,assigned_to:row.assigned_to||"",requires_safety_permit:!!row.requires_safety_permit}:{...empty,machine_id:machines.find(x=>x.factory_id===factoryId)?.id||""});
   };
   const save=async e=>{
     e.preventDefault();if(saving)return;
     setSaving(true);setError("");setNotice("");
-    const args={p_title:form.title,p_frequency:form.frequency,p_due_date:form.due_date,p_assigned_to:form.assigned_to||null};
+    const args={p_title:form.title,p_frequency:form.frequency,p_due_date:form.due_date,p_assigned_to:form.assigned_to||null,p_requires_safety_permit:!!form.requires_safety_permit};
     const result=editing
-      ? await supabase.rpc("update_preventive_maintenance",{p_schedule_id:editing.id,...args})
-      : await supabase.rpc("create_preventive_maintenance",{p_factory_id:factoryId,p_machine_id:form.machine_id,...args});
+      ? await supabase.rpc("update_preventive_maintenance_v2",{p_schedule_id:editing.id,...args})
+      : await supabase.rpc("create_preventive_maintenance_v2",{p_factory_id:factoryId,p_machine_id:form.machine_id,...args});
     if(result.error)setError(result.error.message);
     else{setNotice(editing?"PM schedule updated.":"PM schedule created and assignment notification sent.");setEditing(null);setForm(empty);await load();}
     setSaving(false);
@@ -108,7 +108,7 @@ export default function PreventiveMaintenance({ role, factoryScope = "ALL" }) {
       <select className={input} value={form.frequency} onChange={e=>setForm({...form,frequency:e.target.value})}>{FREQUENCIES.map(x=><option key={x}>{x}</option>)}</select>
       <input required type="date" className={input} value={form.due_date} onChange={e=>setForm({...form,due_date:e.target.value})}/>
       <select className={input} value={form.assigned_to} onChange={e=>setForm({...form,assigned_to:e.target.value})}><option value="">Unassigned</option>{engineers.filter(x=>x.factory_id===factoryId).map(x=><option key={x.user_id} value={x.user_id}>{x.full_name||x.email}</option>)}</select>
-    </div><div className="flex gap-2"><button disabled={saving||!factoryId||!form.machine_id} className={button}>{editing?"Save schedule":"Create schedule"}</button>{editing&&<button type="button" onClick={()=>{setEditing(null);setForm(empty);}} className="rounded-lg border px-4 py-2 text-sm">Cancel</button>}</div></form>}
+    </div><label className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"><input type="checkbox" checked={!!form.requires_safety_permit} onChange={e=>setForm({...form,requires_safety_permit:e.target.checked})}/> This PM task requires a safety permit / clearance before work starts</label><div className="flex gap-2"><button disabled={saving||!factoryId||!form.machine_id} className={button}>{editing?"Save schedule":"Create schedule"}</button>{editing&&<button type="button" onClick={()=>{setEditing(null);setForm(empty);}} className="rounded-lg border px-4 py-2 text-sm">Cancel</button>}</div></form>}
     <section className="overflow-x-auto rounded-xl border bg-white shadow-sm"><div className="border-b p-4"><h3 className="font-semibold">Maintenance calendar / due register</h3></div>{loading?<p className="p-4 text-sm text-slate-500">Loading schedules…</p>:<table className="w-full text-left text-sm"><thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="p-3">Factory / Machine</th><th className="p-3">Task</th><th className="p-3">Frequency</th><th className="p-3">Due date</th><th className="p-3">Assigned</th><th className="p-3">Status</th><th className="p-3">Actions</th></tr></thead><tbody className="divide-y">{scopedRows.map(row=>{const m=machineById[row.machine_id],late=row.due_date<today;return <tr key={row.id}><td className="p-3"><div className="font-medium">{factoryById[row.factory_id]?.name||"Factory"}</div><div className="text-xs text-slate-500">{m?.machine_code} — {m?.name}</div></td><td className="p-3">{row.title}</td><td className="p-3">{row.frequency}</td><td className="p-3 whitespace-nowrap">{dateText(row.due_date)}</td><td className="p-3">{engineerById[row.assigned_to]?.full_name||"Unassigned"}</td><td className="p-3"><span className={"rounded-full px-2 py-1 text-xs "+(late?"bg-rose-100 text-rose-800":"bg-emerald-100 text-emerald-800")}>{late?"Overdue":row.due_date===today?"Due today":"Scheduled"}</span></td><td className="p-3"><div className="flex flex-wrap gap-1">{permissions.edit&&<button onClick={()=>openForm(row)} className="rounded border px-2 py-1 text-xs">Edit</button>}{(row.assigned_to===userId||permissions.edit)&&<button onClick={()=>{setCompleting(row);setCompletion({summary:"",readings:"",notes:""});}} className="rounded bg-slate-900 px-2 py-1 text-xs text-white">Complete</button>}</div></td></tr>})}{!scopedRows.length&&<tr><td colSpan="7" className="p-8 text-center text-slate-500">No preventive maintenance schedules yet.</td></tr>}</tbody></table>}</section>
     {showCosts&&<section className="rounded-xl border bg-white shadow-sm space-y-3 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-semibold">Machine-wise maintenance cost & downtime</h3><p className="text-xs text-slate-500">Actual material cost is calculated from issued stock ledger entries. Labour is shown as hours; no hourly rate is assumed.</p></div><button onClick={exportCostCSV} className="rounded-lg bg-slate-900 px-3 py-2 text-xs text-white">Export cost report CSV</button></div>
