@@ -826,11 +826,7 @@ export default function App({ userRole = "Management Viewer", userEmail = "", mo
           {/* Notifications */}
           <button onClick={() => setNotifOpen((v) => !v)} className="relative p-2 rounded-lg border border-slate-200 hover:bg-slate-50">
             <Bell className="w-4 h-4 text-slate-700" />
-            {unreadCount > 0 && (
-              <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
-                {unreadCount}
-              </span>
-            )}
+
           </button>
         </div>
       </header>
