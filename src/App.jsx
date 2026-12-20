@@ -2,6 +2,7 @@ import React,{useCallback,useEffect,useMemo,useState} from "react";
 import {supabase} from "./lib/supabase";
 import FactoryManagement from "./components/FactoryManagement.jsx";
 import MachineRegister from "./components/MachineRegister.jsx";
+import MachineReliabilitySettings from "./components/MachineReliabilitySettings.jsx";
 import MaintenanceMasterSettings from "./components/MaintenanceMasterSettings.jsx";
 import WorkOrders from "./components/WorkOrders.jsx";
 import EngineerAttendance from "./components/EngineerAttendance.jsx";
@@ -84,7 +85,7 @@ export default function App({userRole="Management Viewer",userEmail="",moduleEna
    case "dashboard":return <MaintenanceDashboard factoryScope={factoryScope} onNavigate={setActiveModule}/>;
    case "complaints":return <WorkOrders role={role} factoryScope={factoryScope}/>;
    case "factories":return <FactoryManagement role={role}/>;
-   case "machines":return <MachineRegister role={role} factoryScope={factoryScope}/>;
+   case "machines":return <div className="space-y-5"><MachineRegister role={role} factoryScope={factoryScope}/><MachineReliabilitySettings role={role} factoryScope={factoryScope}/></div>;
    case "engineers":return <EngineerDirectory factoryScope={factoryScope}/>;
    case "pm":return <PreventiveMaintenance role={role} factoryScope={factoryScope}/>;
    case "store":case "materials":case "purchases":case "vendors":return <ProcurementManagement role={role} factoryScope={factoryScope} page={activeModule}/>;
