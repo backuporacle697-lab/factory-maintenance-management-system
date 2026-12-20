@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { supabase } from "./lib/supabase";
 import FactoryManagement from "./components/FactoryManagement.jsx";
+import UserManagement from "./components/UserManagement.jsx";
 import {
   LayoutDashboard,
   ClipboardList,
@@ -1128,25 +1129,7 @@ export default function App({ userRole = "Management Viewer", userEmail = "", mo
         );
 
       case "users":
-        return (
-          <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto shadow-sm">
-            <table className="w-full text-sm text-left">
-              <thead className="bg-slate-50 border-b text-xs uppercase text-slate-500">
-                <tr><th className="px-4 py-3">User</th><th className="px-4 py-3">Role</th><th className="px-4 py-3">Factory Access</th><th className="px-4 py-3">Email</th></tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {state.users.map((u) => (
-                  <tr key={u.id}>
-                    <td className="px-4 py-3 font-medium">{u.name}</td>
-                    <td className="px-4 py-3">{u.role}</td>
-                    <td className="px-4 py-3 font-mono">{u.factoryId}</td>
-                    <td className="px-4 py-3 text-slate-500">{u.email}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        );
+        return <UserManagement role={role} />;
 
       case "admin":
         return (
