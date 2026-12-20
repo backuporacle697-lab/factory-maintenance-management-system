@@ -40,6 +40,7 @@ const MODULES=[
 export default function App({userRole="Management Viewer",availableRoles=[],onRoleChange,userEmail="",moduleEnabled:initialModuleEnabled={}}){
  const role=userRole;
  const [activeModule,setActiveModule]=useState("dashboard");
+ const [machineToken]=useState(()=>new URLSearchParams(window.location.search).get("machine")||"");
  const [deviceMode,setDeviceMode]=useState("web");
  const [factoryScope,setFactoryScope]=useState("ALL");
  const [factories,setFactories]=useState([]);
@@ -67,6 +68,7 @@ export default function App({userRole="Management Viewer",availableRoles=[],onRo
  },[role]);
  useEffect(()=>{loadAccess();},[loadAccess,refreshKey]);
  useEffect(()=>{if(factoryScope!=="ALL"&&!factories.some(f=>f.id===factoryScope))setFactoryScope("ALL");},[factories,factoryScope]);
+ useEffect(()=>{if(machineToken)setActiveModule("machines");},[machineToken]);
  const allowedModules=useMemo(()=>MODULES.filter(m=>modules[m.id]===true&&roleModules.includes(m.id)),[modules,roleModules]);
  useEffect(()=>{if(!allowedModules.some(m=>m.id===activeModule))setActiveModule(allowedModules[0]?.id||"dashboard");},[allowedModules,activeModule]);
  const notify=message=>{setToast(message);window.clearTimeout(notify.timer);notify.timer=window.setTimeout(()=>setToast(""),3500);};
@@ -85,7 +87,7 @@ export default function App({userRole="Management Viewer",availableRoles=[],onRo
    case "dashboard":return <MaintenanceDashboard factoryScope={factoryScope} onNavigate={setActiveModule}/>;
    case "complaints":return <WorkOrders role={role} factoryScope={factoryScope}/>;
    case "factories":return <FactoryManagement role={role}/>;
-   case "machines":return <div className="space-y-5"><MachineRegister role={role} factoryScope={factoryScope}/><MachineReliabilitySettings role={role} factoryScope={factoryScope}/></div>;
+   case "machines":return <div className="space-y-5"><MachineRegister role={role} factoryScope={factoryScope} machineToken={machineToken}/><MachineReliabilitySettings role={role} factoryScope={factoryScope}/></div>;
    case "engineers":return <EngineerDirectory factoryScope={factoryScope}/>;
    case "pm":return <PreventiveMaintenance role={role} factoryScope={factoryScope}/>;
    case "store":case "materials":case "purchases":case "vendors":return <ProcurementManagement role={role} factoryScope={factoryScope} page={activeModule}/>;
