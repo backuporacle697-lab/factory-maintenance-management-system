@@ -37,7 +37,7 @@ const MODULES=[
  {id:"admin",label:"Super Admin Settings",icon:Sliders}
 ];
 
-export default function App({userRole="Management Viewer",userEmail="",moduleEnabled:initialModuleEnabled={}}){
+export default function App({userRole="Management Viewer",availableRoles=[],onRoleChange,userEmail="",moduleEnabled:initialModuleEnabled={}}){
  const role=userRole;
  const [activeModule,setActiveModule]=useState("dashboard");
  const [deviceMode,setDeviceMode]=useState("web");
@@ -108,7 +108,7 @@ export default function App({userRole="Management Viewer",userEmail="",moduleEna
    <div className="flex flex-wrap items-center gap-2">
     <div className="inline-flex rounded-lg border bg-slate-50 p-0.5 text-xs"><button onClick={()=>setDeviceMode("web")} className={"inline-flex items-center gap-1 rounded px-2.5 py-1 "+(deviceMode==="web"?"bg-slate-900 text-white":"text-slate-600")}><Monitor className="h-3.5 w-3.5"/>Web</button><button onClick={()=>setDeviceMode("android")} className={"inline-flex items-center gap-1 rounded px-2.5 py-1 "+(deviceMode==="android"?"bg-slate-900 text-white":"text-slate-600")}><Smartphone className="h-3.5 w-3.5"/>Android</button></div>
     <select aria-label="Factory scope" value={factoryScope} onChange={e=>setFactoryScope(e.target.value)} className="rounded-lg border px-2.5 py-1.5 text-xs"><option value="ALL">All accessible factories</option>{factories.map(f=><option key={f.id} value={f.id}>{f.code} — {f.name}</option>)}</select>
-    <div className="rounded-lg border bg-slate-50 px-2 py-1.5 text-xs text-slate-600">{userEmail} · {role}</div>
+    <div className="rounded-lg border bg-slate-50 px-2 py-1.5 text-xs text-slate-600">{userEmail}</div>{availableRoles.length>1&&<select aria-label="Active role" value={role} onChange={e=>onRoleChange?.(e.target.value)} className="rounded-lg border bg-white px-2 py-1.5 text-xs"><option value="" disabled>Choose role</option>{availableRoles.map(x=><option key={x} value={x}>{x}</option>)}</select>}
    </div>
   </header>
   <div className="flex min-h-0 flex-1">
