@@ -39,6 +39,7 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
   const [canIssueMaterial, setCanIssueMaterial] = useState(false);
   const [stockItems, setStockItems] = useState([]);
   const [materialForm, setMaterialForm] = useState({ stock_item_id: "", quantity: "1", reference: "" });
+  const [returnForm, setReturnForm] = useState({ stock_item_id: "", quantity: "1", reference: "" });
   const [permitForm, setPermitForm] = useState({ permit_type: "Electrical permit", hazards: "", precautions: "" });
   const [assignedEngineer, setAssignedEngineer] = useState("");
   const [logForm, setLogForm] = useState(LOG_EMPTY);
@@ -274,6 +275,28 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
     setSaving(false);
   };
 
+  const returnMaterial = async (event) => {
+    event.preventDefault();
+    if (!selectedOrder || !returnForm.stock_item_id || saving) return;
+    const quantity = Number(returnForm.quantity);
+    if (!Number.isFinite(quantity) || quantity <= 0) { setError("Enter a return quantity greater than zero."); return; }
+    setSaving(true); setError(""); setNotice("");
+    const { error: returnError } = await supabase.rpc("post_stock_transaction", {
+      p_stock_item_id: returnForm.stock_item_id,
+      p_transaction_type: "RETURN",
+      p_quantity: quantity,
+      p_work_order_id: selectedOrder.id,
+      p_reference: returnForm.reference.trim() || "Work order material return",
+    });
+    if (returnError) setError(returnError.message);
+    else {
+      setNotice("Material returned. Factory stock and return ledger updated.");
+      setReturnForm({ stock_item_id: "", quantity: "1", reference: "" });
+      await load();
+    }
+    setSaving(false);
+  };
+
   const createSafetyPermit = async (event) => {
     event.preventDefault();
     if (!selectedOrder || saving) return;
@@ -397,6 +420,19 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
             <button disabled={saving || !stockItems.some((item) => item.id === materialForm.stock_item_id && item.factory_id === selectedOrder.factory_id)} className="rounded-lg bg-violet-700 px-3 py-2 text-sm text-white disabled:opacity-50">Issue material</button>
           </div>
           {!stockItems.some((item) => item.factory_id === selectedOrder.factory_id) && <p className="text-xs text-amber-800">No active stock items with available quantity are registered for this factory.</p>}
+        </form>}
+
+        {canIssueMaterial && <form onSubmit={returnMaterial} className="space-y-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3">
+          <div><div className="text-sm font-semibold">Return unused material to maintenance store</div><p className="text-xs text-emerald-800">Returns are limited by the quantity previously issued to this work order. Stock is increased and a RETURN ledger entry is recorded.</p></div>
+          <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
+            <select required value={returnForm.stock_item_id} onChange={(e) => setReturnForm({ ...returnForm, stock_item_id: e.target.value })} className="rounded-lg border bg-white p-2 text-sm md:col-span-2">
+              <option value="">Select item previously issued</option>
+              {stockItems.filter((item) => item.factory_id === selectedOrder.factory_id).map((item) => <option key={item.id} value={item.id}>{item.item_code} — {item.name}</option>)}
+            </select>
+            <input required type="number" min="0.001" step="0.001" value={returnForm.quantity} onChange={(e) => setReturnForm({ ...returnForm, quantity: e.target.value })} placeholder="Return quantity" className="rounded-lg border bg-white p-2 text-sm" />
+            <input value={returnForm.reference} onChange={(e) => setReturnForm({ ...returnForm, reference: e.target.value })} placeholder="Return note / slip (optional)" className="rounded-lg border bg-white p-2 text-sm md:col-span-2" />
+            <button disabled={saving} className="rounded-lg bg-emerald-700 px-3 py-2 text-sm text-white disabled:opacity-50">Post material return</button>
+          </div>
         </form>}
 
         {selectedOrder.status === "Awaiting factory manager verification" && canVerify && <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
