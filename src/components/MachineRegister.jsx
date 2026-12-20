@@ -22,7 +22,7 @@ export default function MachineRegister({ role, factoryScope = "ALL", machineTok
   const [qrMachine, setQrMachine] = useState(null);
   const [historyMachine, setHistoryMachine] = useState(null);
   const [historyRows, setHistoryRows] = useState([]);
-  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(false);\n  const [photoFile,setPhotoFile]=useState(null);\n  const [photoUrls,setPhotoUrls]=useState({});
 
   const canCreate = role === "Super Admin" || permissions.includes("create");
   const canEdit = role === "Super Admin" || permissions.includes("edit");
@@ -41,7 +41,7 @@ export default function MachineRegister({ role, factoryScope = "ALL", machineTok
     const [f, d, m, p] = await Promise.all([
       supabase.from("factories").select("id,code,name,active").eq("active", true).order("name"),
       supabase.from("departments").select("id,factory_id,name,active").eq("active", true).order("name"),
-      supabase.from("machines").select("id,factory_id,department_id,machine_code,name,manufacturer,model,serial_number,location,criticality,condition,active,qr_token,created_at,description,purchase_date,installation_date,warranty_expiry,rated_capacity,technical_specs").order("machine_code"),
+      supabase.from("machines").select("id,factory_id,department_id,machine_code,name,manufacturer,model,serial_number,location,criticality,condition,active,qr_token,created_at,description,purchase_date,installation_date,warranty_expiry,rated_capacity,technical_specs,photo_path").order("machine_code"),
       role === "Super Admin"
         ? Promise.resolve({ data: [{ action_key: "create" }, { action_key: "edit" }], error: null })
         : supabase.from("role_permissions").select("action_key").eq("role", role).eq("module_key", "machines").in("action_key", ["create", "edit"]).eq("allowed", true),
@@ -50,7 +50,7 @@ export default function MachineRegister({ role, factoryScope = "ALL", machineTok
     if (firstError) setError(firstError.message || "Could not load machine register. Check your access permissions.");
     setFactories(f.data || []);
     setDepartments(d.data || []);
-    setMachines(m.data || []);
+    setMachines(m.data || []);\n    const photoPaths=(m.data||[]).map(x=>x.photo_path).filter(Boolean);\n    if(photoPaths.length){const {data:urls}=await supabase.storage.from("fmms-machine-photos").createSignedUrls(photoPaths,3600);setPhotoUrls(Object.fromEntries((urls||[]).map(x=>[x.path,x.signedUrl])));}else setPhotoUrls({});
     setPermissions((p.data || []).map((x) => x.action_key));
     setLoading(false);
   }, [role]);
@@ -103,8 +103,15 @@ export default function MachineRegister({ role, factoryScope = "ALL", machineTok
     } else if (!result.data) {
       setError("No record was changed. Your factory or department permissions may not allow this action.");
     } else {
-      setNotice(editing ? "Machine record updated." : "Machine registered.");
-      setForm(emptyForm);
+      if(photoFile && canEdit){
+        const safeName=photoFile.name.replace(/[^a-zA-Z0-9._-]/g,"_");
+        const path=result.data.id+"/"+Date.now()+"-"+safeName;
+        const {error:uploadError}=await supabase.storage.from("fmms-machine-photos").upload(path,photoFile,{contentType:photoFile.type,upsert:false});
+        if(uploadError){setError("Machine saved, but photo upload failed: "+uploadError.message);}
+        else{const {error:pathError}=await supabase.from("machines").update({photo_path:path}).eq("id",result.data.id);if(pathError)setError("Photo uploaded, but machine photo link failed: "+pathError.message);}
+      }
+      if(!error)setNotice(editing ? "Machine record updated." : "Machine registered.");
+      setForm(emptyForm);setPhotoFile(null);
       await load();
     }
     setSaving(false);
@@ -176,6 +183,7 @@ export default function MachineRegister({ role, factoryScope = "ALL", machineTok
             <label className="text-xs text-slate-600">Rated capacity<input value={form.rated_capacity} onChange={e=>setForm({...form,rated_capacity:e.target.value})} placeholder="e.g. 500 HP / 2.5 tonnes" className="mt-1 w-full rounded-lg border p-2 text-sm"/></label>
             <label className="text-xs text-slate-600 md:col-span-3">Description<input value={form.description} onChange={e=>setForm({...form,description:e.target.value})} className="mt-1 w-full rounded-lg border p-2 text-sm"/></label>
             <label className="text-xs text-slate-600 md:col-span-3">Technical specifications (JSON)<textarea rows="3" value={form.technical_specs} onChange={e=>setForm({...form,technical_specs:e.target.value})} className="mt-1 w-full rounded-lg border p-2 font-mono text-xs" placeholder='{"voltage":"400V","power_kw":315}'/></label>
+            {canEdit&&<label className="text-xs text-slate-600 md:col-span-3">Machine photo (JPG, PNG or WebP; max 10 MB)<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setPhotoFile(e.target.files?.[0]||null)} className="mt-1 block w-full rounded-lg border p-2 text-sm"/>{photoFile&&<span className="mt-1 block text-xs text-slate-500">Selected: {photoFile.name}</span>}</label>}
             <label className="flex items-center gap-2 self-end pb-2 text-sm text-slate-700"><input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} /> Active machine</label>
           </div>
           <div className="flex gap-2"><button disabled={saving || !form.factory_id} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{saving ? "Saving…" : editing ? "Save changes" : "Create machine"}</button><button type="button" onClick={() => setForm(emptyForm)} className="rounded-lg border px-4 py-2 text-sm">Cancel</button></div>
@@ -187,7 +195,7 @@ export default function MachineRegister({ role, factoryScope = "ALL", machineTok
           <table className="w-full min-w-[900px] text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="p-3">Code / Machine</th><th className="p-3">Factory / Department</th><th className="p-3">Manufacturer / Model</th><th className="p-3">Serial / Location</th><th className="p-3">Criticality</th><th className="p-3">Condition</th><th className="p-3">Status</th><th className="p-3">Warranty</th><th className="p-3">Actions</th></tr></thead>
             <tbody className="divide-y divide-slate-100">
-              {scopedMachines.map((m) => <tr key={m.id} className="hover:bg-slate-50"><td className="p-3"><div className="font-mono font-semibold">{m.machine_code}</div><div className="text-slate-700">{m.name}</div></td><td className="p-3"><div>{factoryName(m.factory_id)}</div><div className="text-xs text-slate-500">{departmentName(m.department_id)}</div></td><td className="p-3">{m.manufacturer || "—"}<div className="text-xs text-slate-500">{m.model || "—"}</div></td><td className="p-3">{m.serial_number || "—"}<div className="text-xs text-slate-500">{m.location || "—"}</div></td><td className="p-3">{m.criticality}</td><td className="p-3">{m.condition}</td><td className="p-3">{m.active ? "Active" : "Inactive"}</td><td className="p-3">{m.warranty_expiry || "—"}</td><td className="p-3"><div className="flex gap-1"><button onClick={() => setQrMachine(m)} className="rounded border px-2 py-1 text-xs">QR</button><button onClick={() => openHistory(m)} className="rounded border px-2 py-1 text-xs">History</button>{canEdit && <button onClick={() => startEdit(m)} className="rounded border px-2 py-1 text-xs">Edit</button>}</div></td></tr>)}
+              {scopedMachines.map((m) => <tr key={m.id} className="hover:bg-slate-50"><td className="p-3"><div className="flex items-center gap-2">{photoUrls[m.photo_path]&&<img src={photoUrls[m.photo_path]} alt={m.name} className="h-10 w-10 rounded border object-cover"/>}<div><div className="font-mono font-semibold">{m.machine_code}</div><div className="text-slate-700">{m.name}</div></div></div></td><td className="p-3"><div>{factoryName(m.factory_id)}</div><div className="text-xs text-slate-500">{departmentName(m.department_id)}</div></td><td className="p-3">{m.manufacturer || "—"}<div className="text-xs text-slate-500">{m.model || "—"}</div></td><td className="p-3">{m.serial_number || "—"}<div className="text-xs text-slate-500">{m.location || "—"}</div></td><td className="p-3">{m.criticality}</td><td className="p-3">{m.condition}</td><td className="p-3">{m.active ? "Active" : "Inactive"}</td><td className="p-3">{m.warranty_expiry || "—"}</td><td className="p-3"><div className="flex gap-1"><button onClick={() => setQrMachine(m)} className="rounded border px-2 py-1 text-xs">QR</button><button onClick={() => openHistory(m)} className="rounded border px-2 py-1 text-xs">History</button>{canEdit && <button onClick={() => startEdit(m)} className="rounded border px-2 py-1 text-xs">Edit</button>}</div></td></tr>)}
               {scopedMachines.length === 0 && <tr><td colSpan={9} className="p-8 text-center text-slate-500">No machine records found in this factory scope.</td></tr>}
             </tbody>
           </table>
