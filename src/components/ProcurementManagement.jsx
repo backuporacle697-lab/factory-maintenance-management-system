@@ -76,10 +76,12 @@ export default function ProcurementManagement({ role, factoryScope = "ALL", page
     if(e1)setError(e1.message);else{setNotice("Stock item master updated. Quantity remains controlled by stock transactions.");setEditingStockId("");setStockForm({item_code:"",name:"",category:"",uom:"Nos",initial_quantity:"0",minimum_level:"0",reorder_level:"0",unit_cost_pkr:"0"});await load();}setSaving(false);};
 
   const saveVendor=async e=>{e.preventDefault();setSaving(true);setError("");setNotice("");
+    if(editingVendorId&&!perms.ve){setError("Vendor edit permission is required.");setSaving(false);return;}
+    if(!editingVendorId&&!perms.vc){setError("Vendor create permission is required.");setSaving(false);return;}
     const result=editingVendorId
-      ? await supabase.from("vendors").update(vendorForm).eq("id",editingVendorId)
-      : await supabase.from("vendors").insert({...vendorForm,active:true});
-    if(result.error)setError(result.error.message);else{setNotice(editingVendorId?"Vendor details updated.":"Vendor created.");setEditingVendorId("");setVendorForm({name:"",country:"",contact_name:"",email:"",phone:""});await load();}setSaving(false);};
+      ? await supabase.from("vendors").update(vendorForm).eq("id",editingVendorId).select("id").maybeSingle()
+      : await supabase.from("vendors").insert({...vendorForm,active:true}).select("id").single();
+    if(result.error)setError(result.error.message);else if(!result.data)setError("No vendor record was changed. Check your permission.");else{setNotice(editingVendorId?"Vendor details updated.":"Vendor created.");setEditingVendorId("");setVendorForm({name:"",country:"",contact_name:"",email:"",phone:""});await load();}setSaving(false);};
 
   const setVendorActive=async vendor=>{setSaving(true);setError("");setNotice("");const nextActive=!vendor.active;const {data,error:e}=await supabase.from("vendors").update({active:nextActive}).eq("id",vendor.id).select("id").maybeSingle();if(e)setError(e.message);else if(!data)setError("Vendor status was not changed. Check your edit permission.");else{setNotice(nextActive?"Vendor reactivated.":"Vendor deactivated; purchase history is retained.");await load();}setSaving(false);};
 
@@ -136,7 +138,7 @@ export default function ProcurementManagement({ role, factoryScope = "ALL", page
     </section><section className="overflow-x-auto rounded-xl border bg-white shadow-sm"><h3 className="border-b p-4 font-semibold">Goods receipt register</h3><table className="w-full text-left text-sm"><thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="p-3">GRN</th><th className="p-3">PO</th><th className="p-3">Received date</th><th className="p-3">Notes</th></tr></thead><tbody className="divide-y">{receipts.filter(r=>r.factory_id===factoryId).map(r=><tr key={r.id}><td className="p-3 font-mono">{r.grn_number}</td><td className="p-3">{factoryOrders.find(o=>o.id===r.purchase_order_id)?.po_number||"—"}</td><td className="p-3">{new Date(r.received_at).toLocaleDateString()}</td><td className="p-3">{r.notes||"—"}</td></tr>)}{!receipts.some(r=>r.factory_id===factoryId)&&<tr><td colSpan="4" className="p-6 text-center text-slate-500">No goods receipts.</td></tr>}</tbody></table></section></div>}
 
     {factoryId&&tab==="vendors"&&<div className="space-y-4">
-      {(perms.vc||perms.ve)&&<form onSubmit={saveVendor} className="rounded-xl border bg-white p-4 shadow-sm space-y-3"><h3 className="font-semibold">{editingVendorId?"Edit vendor":"Add vendor"}</h3>
+      {(perms.vc||(editingVendorId&&perms.ve))&&<form onSubmit={saveVendor} className="rounded-xl border bg-white p-4 shadow-sm space-y-3"><h3 className="font-semibold">{editingVendorId?"Edit vendor":"Add vendor"}</h3>
         <div className="grid gap-3 md:grid-cols-2"><input required className={input} placeholder="Vendor name" value={vendorForm.name} onChange={e=>setVendorForm({...vendorForm,name:e.target.value})}/><input className={input} placeholder="Country" value={vendorForm.country} onChange={e=>setVendorForm({...vendorForm,country:e.target.value})}/><input className={input} placeholder="Contact person" value={vendorForm.contact_name} onChange={e=>setVendorForm({...vendorForm,contact_name:e.target.value})}/><input className={input} type="email" placeholder="Email" value={vendorForm.email} onChange={e=>setVendorForm({...vendorForm,email:e.target.value})}/><input className={input} placeholder="Phone" value={vendorForm.phone} onChange={e=>setVendorForm({...vendorForm,phone:e.target.value})}/></div>
         <div className="flex gap-2"><button disabled={saving} className="rounded-lg bg-slate-900 px-4 py-2 text-sm text-white">{editingVendorId?"Save vendor":"Create vendor"}</button>{editingVendorId&&<button type="button" onClick={()=>{setEditingVendorId("");setVendorForm({name:"",country:"",contact_name:"",email:"",phone:""});}} className="rounded-lg border px-4 py-2 text-sm">Cancel</button>}</div>
       </form>}
