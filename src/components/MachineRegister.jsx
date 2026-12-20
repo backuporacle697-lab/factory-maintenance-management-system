@@ -119,7 +119,7 @@ export default function MachineRegister({ role, factoryScope = "ALL", machineTok
 
   const scopedMachines = machines.filter((m) => factoryScope === "ALL" || m.factory_id === factoryScope);
   const openHistory = async (machine) => { setHistoryMachine(machine); setHistoryRows([]); setHistoryLoading(true); const {data,error:historyError}=await supabase.from("work_orders").select("id,complaint_no,title,work_type,status,priority,created_at,closed_at,downtime_started_at,machine_restored_at,downtime_hours").eq("machine_id",machine.id).order("created_at",{ascending:false}).limit(500); if(historyError)setError(historyError.message);else setHistoryRows(data||[]); setHistoryLoading(false); };
-  const machineUrl = (machine) => window.location.origin + "/?machine=" + encodeURIComponent(machine.qr_token);
+  const machineUrl = (machine) => (import.meta.env.VITE_APP_URL || "https://factory-maintenance-management-system.backuporacle697.workers.dev") + "/?machine=" + encodeURIComponent(machine.qr_token);
   useEffect(() => { if (machineToken && machines.length) { const match=machines.find(m=>m.qr_token===machineToken); if(match) { setQrMachine(match); setNotice("Machine QR link opened: "+match.machine_code); } } }, [machineToken,machines]);
   const factoryName = (id) => factories.find((f) => f.id === id)?.name || "Unknown factory";
   const departmentName = (id) => departments.find((d) => d.id === id)?.name || "—";
