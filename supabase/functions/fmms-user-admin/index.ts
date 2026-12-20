@@ -97,6 +97,13 @@ Deno.serve(async (req: Request) => {
     const active = body.active;
     if (!userId || !fullName || typeof active !== "boolean") return reply({ error: "User, full name and active status are required" }, 400);
     if (userId === callerId && active === false) return reply({ error: "You cannot deactivate your own Super Admin account" }, 400);
+    if (active === false) {
+      const { data: targetSuperAdmin } = await admin.from("user_factory_roles").select("id").eq("user_id", userId).eq("role", "Super Admin").eq("active", true).limit(1).maybeSingle();
+      if (targetSuperAdmin) {
+        const { count } = await admin.from("user_factory_roles").select("id", { count: "exact", head: true }).eq("role", "Super Admin").eq("active", true);
+        if ((count || 0) <= 1) return reply({ error: "The last active Super Admin cannot be deactivated." }, 400);
+      }
+    }
     const { error } = await admin.from("profiles").update({ full_name: fullName, active }).eq("id", userId);
     if (error) return reply({ error: error.message }, 400);
     if (!active) {
@@ -147,6 +154,10 @@ Deno.serve(async (req: Request) => {
     const { data: assignment, error: readError } = await admin.from("user_factory_roles").select("id,user_id,role").eq("id", assignmentId).maybeSingle();
     if (readError || !assignment) return reply({ error: "Assignment not found" }, 404);
     if (assignment.user_id === callerId && assignment.role === "Super Admin" && !active) return reply({ error: "You cannot remove your own Super Admin assignment" }, 400);
+    if (assignment.role === "Super Admin" && !active) {
+      const { count } = await admin.from("user_factory_roles").select("id", { count: "exact", head: true }).eq("role", "Super Admin").eq("active", true);
+      if ((count || 0) <= 1) return reply({ error: "The last active Super Admin assignment cannot be removed." }, 400);
+    }
     const { error } = await admin.from("user_factory_roles").update({ active }).eq("id", assignmentId);
     if (error) return reply({ error: error.message }, 400);
     await admin.from("audit_logs").insert({
