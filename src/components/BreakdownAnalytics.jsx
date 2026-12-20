@@ -45,7 +45,7 @@ export default function BreakdownAnalytics({factoryScope="ALL"}){
    const labor=laborAvailable?logs.filter(x=>x.work_order_id===w.id).reduce((s,x)=>s+Number(x.labor_hours||0),0):null;
    return {...w,machine_code:machine.machine_code||"—",machine_name:machine.name||"Machine not linked",criticality:machine.criticality||"—",measured_hours:duration,material_cost:material,labor_hours:labor};
   });
- },[work,machines,ledger,logs,factoryScope,from,to]);
+ },[work,machines,ledger,logs,factoryScope,from,to,costAvailable,laborAvailable]);
  const closed=rows.filter(r=>r.downtime_started_at&&r.machine_restored_at);
  const total=rows.reduce((s,r)=>s+r.measured_hours,0);
  const mttr=closed.length?closed.reduce((s,r)=>s+r.measured_hours,0)/closed.length:null;
