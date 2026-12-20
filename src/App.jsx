@@ -723,8 +723,17 @@ export default function App({ userRole = "Management Viewer", userEmail = "", mo
       case "pm":
         return <PreventiveMaintenance role={role} factoryScope={factoryScope} />;
 
+      case "store":
+      case "materials":
+      case "purchases":
+      case "vendors":
+        return <ProcurementManagement role={role} factoryScope={factoryScope} page={activeModule} />;
+
       case "safety":
         return <SafetyPermits role={role} factoryScope={factoryScope} />;
+
+      case "attendance":
+        return <EngineerAttendance role={role} factoryScope={factoryScope} />;
 
       case "reports":
         return <MaintenanceReports factoryScope={factoryScope} />;
