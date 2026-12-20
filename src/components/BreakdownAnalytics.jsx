@@ -1,0 +1,78 @@
+import React,{useCallback,useEffect,useMemo,useState} from "react";
+import {supabase} from "../lib/supabase";
+
+const input="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm";
+const hours=(start,end)=>start&&end?Math.max(0,(new Date(end)-new Date(start))/3600000):0;
+const pkr=v=>"PKR "+Number(v||0).toLocaleString("en-PK",{maximumFractionDigits:2});
+
+export default function BreakdownAnalytics({factoryScope="ALL"}){
+ const [from,setFrom]=useState("");
+ const [to,setTo]=useState("");
+ const [work,setWork]=useState([]);
+ const [machines,setMachines]=useState([]);
+ const [ledger,setLedger]=useState([]);
+ const [logs,setLogs]=useState([]);
+ const [loading,setLoading]=useState(true);
+ const [error,setError]=useState("");
+ const load=useCallback(async()=>{
+  setLoading(true);setError("");
+  const [w,m,l,g]=await Promise.all([
+   supabase.from("work_orders").select("id,factory_id,machine_id,complaint_no,title,work_type,category,priority,status,created_at,closed_at,downtime_started_at,machine_restored_at,downtime_hours,downtime_note"),
+   supabase.from("machines").select("id,factory_id,machine_code,name,criticality"),
+   supabase.from("stock_ledger").select("work_order_id,transaction_type,quantity_delta,unit_cost_pkr,created_at").not("work_order_id","is",null),
+   supabase.from("work_order_logs").select("work_order_id,labor_hours,logged_at")
+  ]);
+  const bad=[w,m,l,g].find(x=>x.error);
+  if(bad){setError(bad.error.message);setWork([]);setMachines([]);setLedger([]);setLogs([]);}
+  else{setWork(w.data||[]);setMachines(m.data||[]);setLedger(l.data||[]);setLogs(g.data||[]);}
+  setLoading(false);
+ },[]);
+ useEffect(()=>{load();},[load]);
+ const rows=useMemo(()=>{
+  const machineById=Object.fromEntries(machines.map(m=>[m.id,m]));
+  return work.filter(w=>{
+   if(factoryScope!=="ALL"&&w.factory_id!==factoryScope)return false;
+   if((w.work_type||"").toLowerCase()!=="breakdown")return false;
+   const day=String(w.downtime_started_at||w.created_at||"").slice(0,10);
+   return (!from||day>=from)&&(!to||day<=to);
+  }).map(w=>{
+   const machine=machineById[w.machine_id]||{};
+   const duration=w.downtime_started_at?(w.machine_restored_at?hours(w.downtime_started_at,w.machine_restored_at):hours(w.downtime_started_at,new Date().toISOString())):Number(w.downtime_hours||0);
+   const material=ledger.filter(x=>x.work_order_id===w.id&&["ISSUE","RETURN"].includes((x.transaction_type||"").toUpperCase())).reduce((s,x)=>s-Number(x.quantity_delta||0)*Number(x.unit_cost_pkr||0),0);
+   const labor=logs.filter(x=>x.work_order_id===w.id).reduce((s,x)=>s+Number(x.labor_hours||0),0);
+   return {...w,machine_code:machine.machine_code||"—",machine_name:machine.name||"Machine not linked",criticality:machine.criticality||"—",measured_hours:duration,material_cost:material,labor_hours:labor};
+  });
+ },[work,machines,ledger,logs,factoryScope,from,to]);
+ const closed=rows.filter(r=>r.downtime_started_at&&r.machine_restored_at);
+ const total=rows.reduce((s,r)=>s+r.measured_hours,0);
+ const mttr=closed.length?closed.reduce((s,r)=>s+r.measured_hours,0)/closed.length:null;
+ const open=rows.filter(r=>r.downtime_started_at&&!r.machine_restored_at).length;
+ const machineSummary=useMemo(()=>{
+  const map=new Map();
+  rows.forEach(r=>{
+   const key=r.machine_id||r.id;
+   const v=map.get(key)||{machine_code:r.machine_code,machine_name:r.machine_name,criticality:r.criticality,incidents:0,downtime:0,material:0,open:0};
+   v.incidents++;v.downtime+=r.measured_hours;v.material+=r.material_cost;if(r.downtime_started_at&&!r.machine_restored_at)v.open++;
+   map.set(key,v);
+  });
+  return [...map.values()].sort((a,b)=>b.downtime-a.downtime);
+ },[rows]);
+ const csv=()=>{
+  const cols=["complaint_no","machine_code","machine_name","criticality","title","priority","status","downtime_started_at","machine_restored_at","measured_hours","material_cost","labor_hours"];
+  const body=[cols.join(","),...rows.map(r=>cols.map(k=>'"'+String(r[k]??"").replaceAll('"','""')+'"').join(","))].join("\n");
+  const url=URL.createObjectURL(new Blob([body],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="fmms-breakdown-analytics.csv";a.click();URL.revokeObjectURL(url);
+ };
+ return <section className="space-y-4 rounded-xl border bg-white p-4 shadow-sm">
+  <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-semibold text-slate-900">Breakdown & Reliability Analytics</h3><p className="text-xs text-slate-500">Only work orders classified as Breakdown are included. Downtime uses recorded stop and restoration timestamps.</p></div><div className="flex gap-2"><button onClick={load} disabled={loading} className={input}>Refresh</button><button onClick={csv} disabled={loading||!rows.length} className="rounded-lg bg-slate-900 px-3 py-2 text-sm text-white disabled:opacity-50">Export CSV</button></div></div>
+  <div className="grid gap-3 sm:grid-cols-2"><label className="text-xs text-slate-500">Breakdown from<input type="date" value={from} onChange={e=>setFrom(e.target.value)} className={input+" mt-1 block w-full"}/></label><label className="text-xs text-slate-500">Breakdown to<input type="date" value={to} onChange={e=>setTo(e.target.value)} className={input+" mt-1 block w-full"}/></label></div>
+  {error&&<p className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
+  {loading?<p className="text-sm text-slate-500">Loading breakdown analytics…</p>:<>
+   <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+    {[["Breakdown incidents",rows.length],["Total downtime",total.toFixed(2)+" h"],["MTTR",mttr===null?"Not available":mttr.toFixed(2)+" h"],["Machines currently down",open],["Actual net material cost",pkr(rows.reduce((s,r)=>s+r.material_cost,0))]].map(([k,v])=><div key={k} className="rounded-lg border bg-slate-50 p-3"><div className="text-xs text-slate-500">{k}</div><div className="mt-1 text-xl font-bold tabular-nums">{v}</div></div>)}
+   </div>
+   <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"><b>MTBF not calculated:</b> machine operating hours are not currently captured. Add reliable operating-hour or runtime-meter readings before publishing MTBF. Labour hours are shown separately; labour cost is excluded because no approved hourly-rate master is configured.</div>
+   <div className="overflow-x-auto"><h4 className="mb-2 text-sm font-semibold">Machine-wise breakdown ranking</h4><table className="w-full min-w-[760px] text-left text-xs"><thead className="bg-slate-50 text-slate-500"><tr>{["Machine","Criticality","Incidents","Downtime (h)","Open","Material cost"].map(x=><th key={x} className="p-2">{x}</th>)}</tr></thead><tbody className="divide-y">{machineSummary.map((m,i)=><tr key={m.machine_code+"-"+i}><td className="p-2"><b>{m.machine_code}</b><div>{m.machine_name}</div></td><td className="p-2">{m.criticality}</td><td className="p-2">{m.incidents}</td><td className="p-2 tabular-nums">{m.downtime.toFixed(2)}</td><td className="p-2">{m.open}</td><td className="p-2">{pkr(m.material)}</td></tr>)}{!machineSummary.length&&<tr><td colSpan="6" className="p-5 text-center text-slate-500">No breakdown records match this period.</td></tr>}</tbody></table></div>
+   <div className="overflow-x-auto"><h4 className="mb-2 text-sm font-semibold">Breakdown incident detail</h4><table className="w-full min-w-[900px] text-left text-xs"><thead className="bg-slate-50 text-slate-500"><tr>{["Complaint","Machine","Fault","Status","Stopped","Restored","Downtime (h)","Labour (h)","Material cost"].map(x=><th key={x} className="p-2">{x}</th>)}</tr></thead><tbody className="divide-y">{rows.map(r=><tr key={r.id}><td className="p-2 font-mono">{r.complaint_no??"—"}</td><td className="p-2">{r.machine_code}</td><td className="p-2">{r.title}</td><td className="p-2">{r.status}</td><td className="p-2">{r.downtime_started_at?new Date(r.downtime_started_at).toLocaleString():"Not recorded"}</td><td className="p-2">{r.machine_restored_at?new Date(r.machine_restored_at).toLocaleString():"Still down / not recorded"}</td><td className="p-2">{r.measured_hours.toFixed(2)}</td><td className="p-2">{r.labor_hours.toFixed(2)}</td><td className="p-2">{pkr(r.material_cost)}</td></tr>)}{!rows.length&&<tr><td colSpan="9" className="p-5 text-center text-slate-500">No breakdown incidents found.</td></tr>}</tbody></table></div>
+  </>}
+ </section>;
+}
