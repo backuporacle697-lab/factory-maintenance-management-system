@@ -4,6 +4,7 @@ import FactoryManagement from "./components/FactoryManagement.jsx";
 import MachineRegister from "./components/MachineRegister.jsx";
 import MaintenanceMasterSettings from "./components/MaintenanceMasterSettings.jsx";
 import WorkOrders from "./components/WorkOrders.jsx";
+import EngineerAttendance from "./components/EngineerAttendance.jsx";
 import UserManagement from "./components/UserManagement.jsx";
 import RolePermissions from "./components/RolePermissions.jsx";
 import {
@@ -1032,26 +1033,7 @@ export default function App({ userRole = "Management Viewer", userEmail = "", mo
         );
 
       case "attendance":
-        return (
-          <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto shadow-sm">
-            <table className="w-full text-sm text-left">
-              <thead className="bg-slate-50 border-b text-xs uppercase text-slate-500">
-                <tr><th className="px-4 py-3">Engineer</th><th className="px-4 py-3">Shift</th><th className="px-4 py-3">Check-In</th><th className="px-4 py-3">OT (hrs)</th><th className="px-4 py-3">WO Labor Hrs (Separate)</th></tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filterByFactory(state.attendance).map((a) => (
-                  <tr key={a.id}>
-                    <td className="px-4 py-3 font-medium">{a.engineer}</td>
-                    <td className="px-4 py-3">{a.shift}</td>
-                    <td className="px-4 py-3 font-mono">{a.checkIn}</td>
-                    <td className="px-4 py-3 tabular-nums">{a.otHrs}h</td>
-                    <td className="px-4 py-3 tabular-nums font-semibold text-indigo-700">{a.woHoursLogged}h</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        );
+        return <EngineerAttendance role={role} factoryScope={factoryScope} />;
 
       case "reports": {
         const checkedCount = state.checklist.filter(Boolean).length;
