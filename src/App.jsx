@@ -40,7 +40,8 @@ const MODULES=[
 
 export default function App({userRole="Management Viewer",availableRoles=[],onRoleChange,userEmail="",moduleEnabled:initialModuleEnabled={}}){
  const role=userRole;
- const [activeModule,setActiveModule]=useState("dashboard");\n const [masterExpanded,setMasterExpanded]=useState(true);
+ const [activeModule,setActiveModule]=useState("dashboard");
+ const [masterExpanded,setMasterExpanded]=useState(true);
  const [machineToken]=useState(()=>new URLSearchParams(window.location.search).get("machine")||"");
  const [deviceMode,setDeviceMode]=useState("web");
  const [factoryScope,setFactoryScope]=useState("ALL");
