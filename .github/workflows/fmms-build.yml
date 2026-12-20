@@ -1,11 +1,17 @@
-name: FMMS build verification
+name: FMMS build and Cloudflare Worker deployment
 on:
   push:
     branches: [main]
   workflow_dispatch:
 jobs:
-  build:
+  build-and-deploy:
     runs-on: ubuntu-latest
+    env:
+      VITE_SUPABASE_URL: https://qeuuipzqbkeqwjtuuakn.supabase.co
+      VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_HjHTIFuXMu2WGA4nlAp4VA_DibQm1eF
+      VITE_APP_URL: https://factory-maintenance-management-system.backuporacle697.workers.dev
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -17,3 +23,14 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Build application
         run: npm run build
+      - name: Deploy existing Cloudflare Worker
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy
+      - name: Explain skipped deployment
+        if: ${{ env.CLOUDFLARE_API_TOKEN == '' || env.CLOUDFLARE_ACCOUNT_ID == '' }}
+        run: |
+          echo "::warning::Build passed, but deployment was skipped. Add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID as GitHub Actions repository secrets."
