@@ -325,6 +325,26 @@ export default function App({ userRole = "Management Viewer", userEmail = "", mo
   const [roleModulePermissions, setRoleModulePermissions] = useState([]);
   const [rolePermissionError, setRolePermissionError] = useState("");
   const [factoryScope, setFactoryScope] = useState("ALL");
+  const [databaseFactories, setDatabaseFactories] = useState([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadDatabaseFactories() {
+      const { data, error } = await supabase.from("factories")
+        .select("id,code,name,active").eq("active", true).order("name");
+      if (cancelled) return;
+      if (error) {
+        setDatabaseFactories([]);
+        return;
+      }
+      setDatabaseFactories(data || []);
+      if (factoryScope !== "ALL" && !(data || []).some((factory) => factory.id === factoryScope)) {
+        setFactoryScope("ALL");
+      }
+    }
+    loadDatabaseFactories();
+    return () => { cancelled = true; };
+  }, [activeModule, factoryScope]);
   const [masterOptions, setMasterOptions] = useState({ category: [], priority: [], work_type: [] });
 
   useEffect(() => {
@@ -1211,7 +1231,7 @@ export default function App({ userRole = "Management Viewer", userEmail = "", mo
           {/* Factory Scope */}
           <select value={factoryScope} onChange={(e) => setFactoryScope(e.target.value)} className="border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-medium bg-white">
             <option value="ALL">All Factories (Consolidated)</option>
-            {state.factories.map((f) => <option key={f.id} value={f.id}>{f.name} ({f.id})</option>)}
+            {databaseFactories.map((f) => <option key={f.id} value={f.id}>{f.code} — {f.name}</option>)}
           </select>
 
           <div className="text-xs text-slate-500 px-2 py-1.5 rounded-lg border border-slate-200 bg-slate-50">{userEmail} · {role}</div>
