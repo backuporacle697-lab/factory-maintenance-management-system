@@ -327,24 +327,6 @@ export default function App({ userRole = "Management Viewer", userEmail = "", mo
   const [factoryScope, setFactoryScope] = useState("ALL");
   const [databaseFactories, setDatabaseFactories] = useState([]);
 
-  useEffect(() => {
-    let cancelled = false;
-    async function loadDatabaseFactories() {
-      const { data, error } = await supabase.from("factories")
-        .select("id,code,name,active").eq("active", true).order("name");
-      if (cancelled) return;
-      if (error) {
-        setDatabaseFactories([]);
-        return;
-      }
-      setDatabaseFactories(data || []);
-      if (factoryScope !== "ALL" && !(data || []).some((factory) => factory.id === factoryScope)) {
-        setFactoryScope("ALL");
-      }
-    }
-    loadDatabaseFactories();
-    return () => { cancelled = true; };
-  }, [activeModule, factoryScope]);
   const [masterOptions, setMasterOptions] = useState({ category: [], priority: [], work_type: [] });
 
   useEffect(() => {
@@ -392,6 +374,25 @@ export default function App({ userRole = "Management Viewer", userEmail = "", mo
   }, []);
 
   const [activeModule, setActiveModule] = useState("dashboard");
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadDatabaseFactories() {
+      const { data, error } = await supabase.from("factories")
+        .select("id,code,name,active").eq("active", true).order("name");
+      if (cancelled) return;
+      if (error) {
+        setDatabaseFactories([]);
+        return;
+      }
+      setDatabaseFactories(data || []);
+      if (factoryScope !== "ALL" && !(data || []).some((factory) => factory.id === factoryScope)) {
+        setFactoryScope("ALL");
+      }
+    }
+    loadDatabaseFactories();
+    return () => { cancelled = true; };
+  }, [activeModule, factoryScope]);
   const [deviceMode, setDeviceMode] = useState("web"); // 'web' | 'android'
   const [notifOpen, setNotifOpen] = useState(false);
   const [toast, setToast] = useState(null);
