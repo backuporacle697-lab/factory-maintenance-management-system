@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import { supabase } from "./lib/supabase";
 import FactoryManagement from "./components/FactoryManagement.jsx";
 import UserManagement from "./components/UserManagement.jsx";
+import RolePermissions from "./components/RolePermissions.jsx";
 import {
   LayoutDashboard,
   ClipboardList,
@@ -317,7 +318,20 @@ export default function App({ userRole = "Management Viewer", userEmail = "", mo
   });
 
   const role = userRole;
+  const [roleModulePermissions, setRoleModulePermissions] = useState(null);
   const [factoryScope, setFactoryScope] = useState("ALL");
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadRoleModules() {
+      if (role === "Super Admin") { setRoleModulePermissions(MODULES.map((m) => m.id)); return; }
+      const { data, error } = await supabase.from("role_permissions")
+        .select("module_key").eq("role", role).eq("action_key", "view").eq("allowed", true);
+      if (!cancelled && !error) setRoleModulePermissions((data || []).map((row) => row.module_key));
+    }
+    loadRoleModules();
+    return () => { cancelled = true; };
+  }, [role]);
   const [activeModule, setActiveModule] = useState("dashboard");
   const [deviceMode, setDeviceMode] = useState("web"); // 'web' | 'android'
   const [notifOpen, setNotifOpen] = useState(false);
@@ -398,9 +412,9 @@ export default function App({ userRole = "Management Viewer", userEmail = "", mo
 
   // RBAC + Module activation gating
   const allowedModules = useMemo(() => {
-    const rbac = ROLE_PERMISSIONS[role] || [];
+    const rbac = roleModulePermissions || ROLE_PERMISSIONS[role] || [];
     return MODULES.filter((m) => state.moduleEnabled[m.id] && rbac.includes(m.id));
-  }, [role, state.moduleEnabled]);
+  }, [role, roleModulePermissions, state.moduleEnabled]);
 
   useEffect(() => {
     if (!allowedModules.some((m) => m.id === activeModule)) {
@@ -1163,6 +1177,8 @@ export default function App({ userRole = "Management Viewer", userEmail = "", mo
                 })}
               </div>
             </div>
+
+            <RolePermissions />
 
             <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
               <h3 className="font-bold text-slate-900 mb-3">System Audit Logs</h3>
