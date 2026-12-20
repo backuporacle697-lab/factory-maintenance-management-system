@@ -1,0 +1,103 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { supabase } from "../lib/supabase";
+
+const FREQUENCIES = ["Daily","Weekly","Fortnightly","Monthly","Quarterly","Half-yearly","Yearly"];
+const dateText = (v) => v ? new Date(v + "T00:00:00").toLocaleDateString() : "—";
+const input = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm";
+const button = "rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50";
+
+export default function PreventiveMaintenance({ role, factoryScope = "ALL" }) {
+  const [factories,setFactories]=useState([]),[machines,setMachines]=useState([]),[rows,setRows]=useState([]),[engineers,setEngineers]=useState([]),[history,setHistory]=useState([]);
+  const [permissions,setPermissions]=useState({view:false,create:false,edit:false,export:false});
+  const [factoryId,setFactoryId]=useState(factoryScope==="ALL"?"":factoryScope),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false);
+  const [error,setError]=useState(""),[notice,setNotice]=useState(""),[showHistory,setShowHistory]=useState(false);
+  const [editing,setEditing]=useState(null),[completing,setCompleting]=useState(null);
+  const empty={machine_id:"",title:"",frequency:"Monthly",due_date:new Date().toISOString().slice(0,10),assigned_to:""};
+  const [form,setForm]=useState(empty),[completion,setCompletion]=useState({summary:"",readings:"",notes:""});
+
+  const load=useCallback(async()=>{
+    setLoading(true);setError("");
+    const [f,m,p,pm,h,roles]=await Promise.all([
+      supabase.from("factories").select("id,code,name").eq("active",true).order("name"),
+      supabase.from("machines").select("id,factory_id,machine_code,name,active").eq("active",true).order("machine_code"),
+      supabase.from("role_permissions").select("action_key,allowed").eq("role",role).eq("module_key","pm"),
+      supabase.from("preventive_maintenance").select("*").order("due_date"),
+      supabase.from("preventive_maintenance_history").select("*").order("performed_at",{ascending:false}).limit(500),
+      supabase.from("user_factory_roles").select("user_id,factory_id").eq("role","Maintenance Engineer").eq("active",true),
+    ]);
+    const failed=[f,m,p,pm,h,roles].find(x=>x.error);
+    if(failed)setError(failed.error.message);
+    setFactories(f.data||[]);setMachines(m.data||[]);setRows(pm.data||[]);setHistory(h.data||[]);
+    const perms=Object.fromEntries((p.data||[]).map(x=>[x.action_key,x.allowed]));
+    setPermissions({view:role==="Super Admin"||!!perms.view,create:role==="Super Admin"||!!perms.create,edit:role==="Super Admin"||!!perms.edit,export:role==="Super Admin"||!!perms.export});
+    const activeFactoryIds=new Set((f.data||[]).map(x=>x.id));
+    const assignments=(roles.data||[]).filter(x=>activeFactoryIds.has(x.factory_id));
+    const ids=[...new Set(assignments.map(x=>x.user_id))];
+    if(ids.length){
+      const {data:people,error:peopleError}=await supabase.from("profiles").select("id,full_name,email").in("id",ids);
+      if(peopleError)setError(peopleError.message);
+      const byId=Object.fromEntries((people||[]).map(x=>[x.id,x]));
+      setEngineers(assignments.map(x=>({...x,...byId[x.user_id]})).filter(x=>x.full_name||x.email));
+    } else setEngineers([]);
+    setLoading(false);
+  },[role]);
+
+  useEffect(()=>{load();},[load]);
+  useEffect(()=>{if(factoryScope!=="ALL")setFactoryId(factoryScope);else if(!factoryId&&factories.length)setFactoryId(factories[0].id);},[factoryScope,factories,factoryId]);
+  const scopedFactories=factories.filter(x=>factoryScope==="ALL"||x.id===factoryScope);
+  const scopedRows=useMemo(()=>rows.filter(x=>(factoryScope==="ALL"||x.factory_id===factoryScope)&&(!factoryId||x.factory_id===factoryId)),[rows,factoryScope,factoryId]);
+  const machineById=useMemo(()=>Object.fromEntries(machines.map(x=>[x.id,x])),[machines]);
+  const engineerById=useMemo(()=>Object.fromEntries(engineers.map(x=>[x.user_id,x])),[engineers]);
+  const factoryById=useMemo(()=>Object.fromEntries(factories.map(x=>[x.id,x])),[factories]);
+  const today=new Date().toISOString().slice(0,10);
+  const overdue=scopedRows.filter(x=>x.due_date<today).length;
+  const dueSoon=scopedRows.filter(x=>x.due_date>=today&&x.due_date<new Date(Date.now()+7*86400000).toISOString().slice(0,10)).length;
+  const openForm=(row=null)=>{
+    setEditing(row);
+    setForm(row?{machine_id:row.machine_id,title:row.title,frequency:row.frequency,due_date:row.due_date,assigned_to:row.assigned_to||""}:{...empty,machine_id:machines.find(x=>x.factory_id===factoryId)?.id||""});
+  };
+  const save=async e=>{
+    e.preventDefault();if(saving)return;
+    setSaving(true);setError("");setNotice("");
+    const args={p_title:form.title,p_frequency:form.frequency,p_due_date:form.due_date,p_assigned_to:form.assigned_to||null};
+    const result=editing
+      ? await supabase.rpc("update_preventive_maintenance",{p_schedule_id:editing.id,...args})
+      : await supabase.rpc("create_preventive_maintenance",{p_factory_id:factoryId,p_machine_id:form.machine_id,...args});
+    if(result.error)setError(result.error.message);
+    else{setNotice(editing?"PM schedule updated.":"PM schedule created and assignment notification sent.");setEditing(null);setForm(empty);await load();}
+    setSaving(false);
+  };
+  const complete=async e=>{
+    e.preventDefault();if(!completing||saving)return;
+    setSaving(true);setError("");setNotice("");
+    const readings={summary:completion.summary.trim(),readings:completion.readings.trim()};
+    const {error:actionError}=await supabase.rpc("complete_preventive_maintenance",{p_schedule_id:completing.id,p_readings:readings,p_notes:completion.notes.trim()||null});
+    if(actionError)setError(actionError.message);
+    else{setNotice("Maintenance completion recorded. A permanent history entry was saved and the next due date was calculated.");setCompleting(null);setCompletion({summary:"",readings:"",notes:""});await load();}
+    setSaving(false);
+  };
+  const exportCSV=()=>{
+    const data=scopedRows.map(x=>({Factory:factoryById[x.factory_id]?.name||"",Machine:machineById[x.machine_id]?.machine_code||"",MachineName:machineById[x.machine_id]?.name||"",Task:x.title,Frequency:x.frequency,DueDate:x.due_date,AssignedEngineer:engineerById[x.assigned_to]?.full_name||"",LastCompleted:x.completed_at||""}));
+    const keys=Object.keys(data[0]||{Factory:"",Machine:"",Task:"",Frequency:"",DueDate:""});
+    const csv=[keys.join(","),...data.map(row=>keys.map(k=>'"'+String(row[k]??"").replaceAll('"','""')+'"').join(","))].join("\n");
+    const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="preventive-maintenance-register.csv";a.click();URL.revokeObjectURL(url);
+  };
+
+  if(!permissions.view&&!loading)return <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">Preventive maintenance view permission is not enabled for your role.</div>;
+  return <div className="space-y-4">
+    <header className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-bold">Preventive Maintenance</h2><p className="text-xs text-slate-500">Recurring machine service plans, assignments, completion readings and permanent history.</p></div><div className="flex gap-2"><button onClick={load} className="rounded-lg border px-3 py-2 text-sm">Refresh</button>{permissions.export&&<button onClick={exportCSV} className="rounded-lg border px-3 py-2 text-sm">Export CSV / Excel</button>}</div></header>
+    {error&&<div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</div>}{notice&&<div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
+    <div className="grid gap-3 sm:grid-cols-3"><div className="rounded-xl border bg-white p-4"><div className="text-xs text-slate-500">Active schedules</div><div className="text-2xl font-bold">{scopedRows.length}</div></div><div className="rounded-xl border bg-white p-4"><div className="text-xs text-slate-500">Overdue</div><div className="text-2xl font-bold text-rose-700">{overdue}</div></div><div className="rounded-xl border bg-white p-4"><div className="text-xs text-slate-500">Due within 7 days</div><div className="text-2xl font-bold text-amber-700">{dueSoon}</div></div></div>
+    <div className="flex flex-wrap items-center gap-2"><select className={input+" max-w-xs"} value={factoryId} onChange={e=>setFactoryId(e.target.value)}><option value="">All accessible factories</option>{scopedFactories.map(f=><option key={f.id} value={f.id}>{f.code} — {f.name}</option>)}</select><button onClick={()=>setShowHistory(x=>!x)} className="rounded-lg border px-3 py-2 text-sm">{showHistory?"Hide":"Show"} completion history ({history.filter(x=>factoryScope==="ALL"||x.factory_id===factoryScope).filter(x=>!factoryId||x.factory_id===factoryId).length})</button></div>
+    {permissions.create&&<form onSubmit={save} className="rounded-xl border bg-white p-4 shadow-sm space-y-3"><h3 className="font-semibold">{editing?"Edit PM schedule":"Create PM schedule"}</h3><div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
+      <select required className={input} value={form.machine_id} onChange={e=>setForm({...form,machine_id:e.target.value})} disabled={!!editing}><option value="">Select machine</option>{machines.filter(m=>m.factory_id===factoryId).map(m=><option key={m.id} value={m.id}>{m.machine_code} — {m.name}</option>)}</select>
+      <input required className={input} placeholder="Maintenance task / checklist title" value={form.title} onChange={e=>setForm({...form,title:e.target.value})}/>
+      <select className={input} value={form.frequency} onChange={e=>setForm({...form,frequency:e.target.value})}>{FREQUENCIES.map(x=><option key={x}>{x}</option>)}</select>
+      <input required type="date" className={input} value={form.due_date} onChange={e=>setForm({...form,due_date:e.target.value})}/>
+      <select className={input} value={form.assigned_to} onChange={e=>setForm({...form,assigned_to:e.target.value})}><option value="">Unassigned</option>{engineers.filter(x=>x.factory_id===factoryId).map(x=><option key={x.user_id} value={x.user_id}>{x.full_name||x.email}</option>)}</select>
+    </div><div className="flex gap-2"><button disabled={saving||!factoryId||!form.machine_id} className={button}>{editing?"Save schedule":"Create schedule"}</button>{editing&&<button type="button" onClick={()=>{setEditing(null);setForm(empty);}} className="rounded-lg border px-4 py-2 text-sm">Cancel</button>}</div></form>}
+    <section className="overflow-x-auto rounded-xl border bg-white shadow-sm"><div className="border-b p-4"><h3 className="font-semibold">Maintenance calendar / due register</h3></div>{loading?<p className="p-4 text-sm text-slate-500">Loading schedules…</p>:<table className="w-full text-left text-sm"><thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="p-3">Factory / Machine</th><th className="p-3">Task</th><th className="p-3">Frequency</th><th className="p-3">Due date</th><th className="p-3">Assigned</th><th className="p-3">Status</th><th className="p-3">Actions</th></tr></thead><tbody className="divide-y">{scopedRows.map(row=>{const m=machineById[row.machine_id],late=row.due_date<today;return <tr key={row.id}><td className="p-3"><div className="font-medium">{factoryById[row.factory_id]?.name||"Factory"}</div><div className="text-xs text-slate-500">{m?.machine_code} — {m?.name}</div></td><td className="p-3">{row.title}</td><td className="p-3">{row.frequency}</td><td className="p-3 whitespace-nowrap">{dateText(row.due_date)}</td><td className="p-3">{engineerById[row.assigned_to]?.full_name||"Unassigned"}</td><td className="p-3"><span className={"rounded-full px-2 py-1 text-xs "+(late?"bg-rose-100 text-rose-800":"bg-emerald-100 text-emerald-800")}>{late?"Overdue":row.due_date===today?"Due today":"Scheduled"}</span></td><td className="p-3"><div className="flex flex-wrap gap-1">{permissions.edit&&<button onClick={()=>openForm(row)} className="rounded border px-2 py-1 text-xs">Edit</button>}{(row.assigned_to===undefined||row.assigned_to!==null)&&<button onClick={()=>{setCompleting(row);setCompletion({summary:"",readings:"",notes:""});}} className="rounded bg-slate-900 px-2 py-1 text-xs text-white">Complete</button>}</div></td></tr>})}{!scopedRows.length&&<tr><td colSpan="7" className="p-8 text-center text-slate-500">No preventive maintenance schedules yet.</td></tr>}</tbody></table>}</section>
+    {completing&&<form onSubmit={complete} className="rounded-xl border border-indigo-200 bg-indigo-50 p-4 space-y-3"><div className="flex items-center justify-between"><h3 className="font-semibold">Complete: {completing.title}</h3><button type="button" onClick={()=>setCompleting(null)} className="text-sm">Close</button></div><input required className={input} placeholder="Completion summary" value={completion.summary} onChange={e=>setCompletion({...completion,summary:e.target.value})}/><textarea className={input} rows="2" placeholder="Machine readings / checklist observations" value={completion.readings} onChange={e=>setCompletion({...completion,readings:e.target.value})}/><textarea className={input} rows="2" placeholder="Work performed / remarks" value={completion.notes} onChange={e=>setCompletion({...completion,notes:e.target.value})}/><button disabled={saving} className={button}>Save completion and schedule next due date</button></form>}
+    {showHistory&&<section className="overflow-x-auto rounded-xl border bg-white shadow-sm"><div className="border-b p-4"><h3 className="font-semibold">Permanent PM completion history</h3></div><table className="w-full text-left text-sm"><thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="p-3">Completed</th><th className="p-3">Factory / Machine</th><th className="p-3">Scheduled due</th><th className="p-3">Next due</th><th className="p-3">Readings / notes</th></tr></thead><tbody className="divide-y">{history.filter(x=>(factoryScope==="ALL"||x.factory_id===factoryScope)&&(!factoryId||x.factory_id===factoryId)).map(x=><tr key={x.id}><td className="p-3 whitespace-nowrap">{new Date(x.performed_at).toLocaleString()}</td><td className="p-3">{factoryById[x.factory_id]?.name||"Factory"}<div className="text-xs text-slate-500">{machineById[x.machine_id]?.machine_code} — {machineById[x.machine_id]?.name}</div></td><td className="p-3">{dateText(x.scheduled_due_date)}</td><td className="p-3">{dateText(x.next_due_date)}</td><td className="p-3">{x.readings?.summary||""} {x.readings?.readings||""} {x.notes||""}</td></tr>)}{!history.length&&<tr><td colSpan="5" className="p-6 text-center text-slate-500">No PM completion history.</td></tr>}</tbody></table></section>}
+  </div>;
+}
