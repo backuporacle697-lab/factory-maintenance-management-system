@@ -34,7 +34,8 @@ export default function MaintenanceDashboard({factoryScope="ALL",onNavigate}){
   ["Open purchase orders",pos.filter(x=>!["Received","Cancelled","Rejected"].includes(x.status)).length]
  ];
  const spend=w.reduce((s,x)=>s+Number(x.estimated_cost_pkr||0),0);
- const permits=scoped(data.permits);\n const cleared=permits.filter(x=>x.cleared).length;
+ const permits=scoped(data.permits);
+ const cleared=permits.filter(x=>x.cleared).length;
  return <div className="space-y-5">
   <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-bold">Maintenance Dashboard</h2><p className="text-xs text-slate-500">Live operational indicators from your permitted factories. Estimated work-order cost is not actual posted expenditure.</p></div><button onClick={load} disabled={loading} className="rounded-lg border px-3 py-2 text-sm">Refresh</button></div>
   {error&&<div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</div>}
