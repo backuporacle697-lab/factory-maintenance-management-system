@@ -28,7 +28,27 @@ export default function UserManagement({ role = 'Management Viewer' }) {
 
   async function invoke(body){
     const {data,error:fnError}=await supabase.functions.invoke('fmms-user-admin',{body});
-    if(fnError) throw fnError;
+    if(fnError){
+      let detail=fnError.message||'The server rejected the request.';
+      try{
+        const response=fnError.context;
+        if(response&&typeof response.clone==='function'){
+          const payload=await response.clone().json();
+          detail=payload?.error||payload?.message||detail;
+        }else if(response&&typeof response==='object'){
+          detail=response.error||response.message||detail;
+        }
+      }catch{
+        try{
+          const response=fnError.context;
+          if(response&&typeof response.clone==='function'){
+            const raw=await response.clone().text();
+            if(raw)detail=raw.slice(0,1000);
+          }
+        }catch{}
+      }
+      throw new Error(detail);
+    }
     if(data?.error) throw new Error(data.error);
     return data;
   }
