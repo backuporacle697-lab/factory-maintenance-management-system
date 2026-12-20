@@ -6,7 +6,7 @@ const ACTIONS = [
   { key: 'view', label: 'View' }, { key: 'create', label: 'Create' },
   { key: 'edit', label: 'Edit' }, { key: 'delete', label: 'Delete' },
   { key: 'approve', label: 'Approve' }, { key: 'close', label: 'Close' },
-  { key: 'export', label: 'Export' },
+  { key: 'export', label: 'Export' }, { key: 'record_runtime', label: 'Record runtime' },
 ];
 
 export default function RolePermissions() {
