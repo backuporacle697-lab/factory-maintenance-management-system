@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { supabase, supabaseConfigured } from './lib/supabase';
 import App from './App.jsx';
 export default function AuthGate(){
