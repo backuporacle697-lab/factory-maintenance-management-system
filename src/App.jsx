@@ -318,16 +318,29 @@ export default function App({ userRole = "Management Viewer", userEmail = "", mo
   });
 
   const role = userRole;
-  const [roleModulePermissions, setRoleModulePermissions] = useState(null);
+  // Permission loading is fail-closed: no hardcoded role fallback is used.
+  const [roleModulePermissions, setRoleModulePermissions] = useState([]);
+  const [rolePermissionError, setRolePermissionError] = useState("");
   const [factoryScope, setFactoryScope] = useState("ALL");
 
   useEffect(() => {
     let cancelled = false;
     async function loadRoleModules() {
-      if (role === "Super Admin") { setRoleModulePermissions(MODULES.map((m) => m.id)); return; }
+      if (role === "Super Admin") {
+        setRoleModulePermissions(MODULES.map((m) => m.id));
+        setRolePermissionError("");
+        return;
+      }
       const { data, error } = await supabase.from("role_permissions")
         .select("module_key").eq("role", role).eq("action_key", "view").eq("allowed", true);
-      if (!cancelled && !error) setRoleModulePermissions((data || []).map((row) => row.module_key));
+      if (cancelled) return;
+      if (error) {
+        setRoleModulePermissions([]);
+        setRolePermissionError("Your permissions could not be verified. Module access has been blocked; contact the Super Admin.");
+        return;
+      }
+      setRoleModulePermissions((data || []).map((row) => row.module_key));
+      setRolePermissionError("");
     }
     loadRoleModules();
     return () => { cancelled = true; };
@@ -412,9 +425,8 @@ export default function App({ userRole = "Management Viewer", userEmail = "", mo
 
   // RBAC + Module activation gating
   const allowedModules = useMemo(() => {
-    const rbac = roleModulePermissions || ROLE_PERMISSIONS[role] || [];
-    return MODULES.filter((m) => state.moduleEnabled[m.id] && rbac.includes(m.id));
-  }, [role, roleModulePermissions, state.moduleEnabled]);
+    return MODULES.filter((m) => state.moduleEnabled[m.id] && roleModulePermissions.includes(m.id));
+  }, [roleModulePermissions, state.moduleEnabled]);
 
   useEffect(() => {
     if (!allowedModules.some((m) => m.id === activeModule)) {
