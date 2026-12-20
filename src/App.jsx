@@ -12,6 +12,7 @@ import MaintenanceReports from "./components/MaintenanceReports.jsx";
 import Notifications from "./components/Notifications.jsx";
 import SafetyPermits from "./components/SafetyPermits.jsx";
 import EngineerDirectory from "./components/EngineerDirectory.jsx";
+import SystemAuditLogs from "./components/SystemAuditLogs.jsx";
 import UserManagement from "./components/UserManagement.jsx";
 import RolePermissions from "./components/RolePermissions.jsx";
 import {
@@ -754,12 +755,7 @@ export default function App({ userRole = "Management Viewer", userEmail = "", mo
                   <h3 className="font-bold text-slate-900">Super Admin Module Activation Control</h3>
                   <p className="text-xs text-slate-500">Disabled modules disappear from navigation; historical data remains intact.</p>
                 </div>
-                <button
-                  onClick={handleResetDemo}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-rose-200 text-rose-700 text-xs font-medium hover:bg-rose-50"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" /> Reset Demo Data
-                </button>
+
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                 {MODULES.map((m) => {
@@ -780,19 +776,7 @@ export default function App({ userRole = "Management Viewer", userEmail = "", mo
 
             <RolePermissions />
 
-            <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
-              <h3 className="font-bold text-slate-900 mb-3">System Audit Logs</h3>
-              <div className="space-y-2 max-h-72 overflow-y-auto text-xs font-mono">
-                {state.auditLogs.map((a) => (
-                  <div key={a.id} className="p-2.5 rounded bg-slate-50 border border-slate-100 flex flex-wrap gap-2">
-                    <span className="text-slate-400">{a.ts}</span>
-                    <span className="font-semibold text-indigo-700">{a.actor}</span>
-                    <span className="px-1.5 py-0.5 rounded bg-slate-200 text-slate-800">{a.action}</span>
-                    <span className="text-slate-700">{a.detail}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
+            <SystemAuditLogs />
           </div>
         );
 
