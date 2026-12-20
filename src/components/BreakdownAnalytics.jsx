@@ -49,7 +49,7 @@ export default function BreakdownAnalytics({factoryScope="ALL"}){
      total+=Number(log.labor_hours||0)*Number(rate.hourly_rate_pkr||0);
     }
     laborCost=complete?total:null;rateMissing=!complete&&orderLogs.length>0;
-   }
+   } else if(orderLogs.length>0){ rateMissing=true; }
    return {...w,machine_code:machine.machine_code||"—",machine_name:machine.name||"Machine not linked",criticality:machine.criticality||"—",measured_hours:duration,material_cost:material,labor_hours:labor,labor_cost:laborCost,labor_rate_missing:rateMissing};
   });
  },[work,machines,ledger,logs,rates,factoryScope,from,to,costAvailable,laborAvailable,ratesAvailable]);
