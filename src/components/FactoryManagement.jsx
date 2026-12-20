@@ -6,6 +6,7 @@ const buttonClass = 'rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold tex
 
 export default function FactoryManagement({ role = 'Management Viewer' }) {
   const isSuperAdmin = role === 'Super Admin';
+  const canManageDepartments = isSuperAdmin || role === 'Factory Manager';
   const [factories, setFactories] = useState([]);
   const [departments, setDepartments] = useState({});
   const [loading, setLoading] = useState(true);
@@ -135,21 +136,21 @@ export default function FactoryManagement({ role = 'Management Viewer' }) {
           <div className="flex items-center justify-between"><h4 className="font-semibold text-slate-800">Departments in {factory.name}</h4><span className="text-xs text-slate-500">Manage each department here</span></div>
           {(departments[factory.id] || []).length === 0 && <p className="text-sm text-slate-500">No departments added to this factory yet.</p>}
           {(departments[factory.id] || []).map(department => <div key={department.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white p-3">
-            {editingDepartment?.id === department.id ? <form onSubmit={saveDepartment} className="flex w-full flex-wrap items-center gap-2">
+            {canManageDepartments && editingDepartment?.id === department.id ? <form onSubmit={saveDepartment} className="flex w-full flex-wrap items-center gap-2">
               <input className={inputClass + ' min-w-40 flex-1'} required value={editingDepartment.name} onChange={e=>setEditingDepartment(p=>({...p,name:e.target.value}))}/>
               <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={editingDepartment.can_raise_complaints} onChange={e=>setEditingDepartment(p=>({...p,can_raise_complaints:e.target.checked}))}/> Can raise complaints</label>
               <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={editingDepartment.active} onChange={e=>setEditingDepartment(p=>({...p,active:e.target.checked}))}/> Active</label>
               <button className={buttonClass} disabled={saving}>Save</button><button type="button" onClick={()=>setEditingDepartment(null)} className="rounded-lg border px-3 py-2 text-sm">Cancel</button>
             </form> : <>
               <div><p className="font-medium text-slate-800">{department.name}</p><p className="text-xs text-slate-500">{department.can_raise_complaints ? 'Can initiate maintenance complaints' : 'Cannot initiate maintenance complaints'} · {department.active ? 'Active' : 'Inactive'}</p></div>
-              <div className="flex gap-2"><button onClick={()=>setEditingDepartment({...department})} className="rounded-lg border px-3 py-1.5 text-xs font-semibold">Edit</button><button onClick={()=>toggleDepartment(department)} className="rounded-lg border px-3 py-1.5 text-xs font-semibold">{department.active ? 'Deactivate' : 'Reactivate'}</button></div>
+              {canManageDepartments && <div className="flex gap-2"><button onClick={()=>setEditingDepartment({...department})} className="rounded-lg border px-3 py-1.5 text-xs font-semibold">Edit</button><button onClick={()=>toggleDepartment(department)} className="rounded-lg border px-3 py-1.5 text-xs font-semibold">{department.active ? 'Deactivate' : 'Reactivate'}</button></div>}
             </>}
           </div>)}
-          <form onSubmit={e=>{e.preventDefault();addDepartment(factory.id)}} className="grid grid-cols-1 gap-2 rounded-lg border border-dashed border-slate-300 bg-white p-3 sm:grid-cols-[1fr_auto_auto]">
+          {canManageDepartments && <form onSubmit={e=>{e.preventDefault();addDepartment(factory.id)}} className="grid grid-cols-1 gap-2 rounded-lg border border-dashed border-slate-300 bg-white p-3 sm:grid-cols-[1fr_auto_auto]">
             <input className={inputClass} placeholder="New department name" value={departmentForms[factory.id]?.name || ''} onChange={e=>setDepartmentForms(p=>({...p,[factory.id]:{...p[factory.id],name:e.target.value}}))}/>
             <label className="flex items-center gap-2 text-xs text-slate-600"><input type="checkbox" checked={Boolean(departmentForms[factory.id]?.can_raise_complaints)} onChange={e=>setDepartmentForms(p=>({...p,[factory.id]:{...p[factory.id],can_raise_complaints:e.target.checked}}))}/> Can raise complaints</label>
             <button className={buttonClass} disabled={saving}>Add Department</button>
-          </form>
+          </form>}
         </div>}
       </section>)}
     </div>
