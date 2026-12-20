@@ -17,6 +17,10 @@ permissions:
 jobs:
   android-apk:
     runs-on: ubuntu-latest
+    env:
+      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || 'https://qeuuipzqbkeqwjtuuakn.supabase.co' }}
+      VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_HjHTIFuXMu2WGA4nlAp4VA_DibQm1eF' }}
+      VITE_APP_URL: ${{ vars.VITE_APP_URL || 'https://factory-maintenance-management-system.backuporacle697.workers.dev' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
