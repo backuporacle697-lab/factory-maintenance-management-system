@@ -25,7 +25,7 @@ export default function MachineReliabilitySettings({role="Management Viewer",fac
   ]);
   if(f.error||m.error||rr.error){setError((f.error||m.error||rr.error).message);setLoading(false);return;}
   const grants=Object.fromEntries((perms.data||[]).filter(x=>x.allowed).map(x=>[x.module_key+":"+x.action_key,true]));
-  const editMachines=role==="Super Admin"||!!grants["machines:edit"];
+  const editMachines=role==="Super Admin"||!!grants["machines:record_runtime"];
   const editEngineers=role==="Super Admin"||!!grants["engineers:edit"];
   setCanRecord(editMachines);setCanManageRates(editEngineers);
   setFactories(f.data||[]);setMachines(m.data||[]);
