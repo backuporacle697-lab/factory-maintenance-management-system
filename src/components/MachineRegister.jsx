@@ -1,0 +1,183 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { supabase } from "../lib/supabase";
+
+const emptyForm = {
+  id: null, factory_id: "", department_id: "", machine_code: "", name: "",
+  manufacturer: "", model: "", serial_number: "", location: "",
+  criticality: "Medium", condition: "Running", active: true,
+};
+
+export default function MachineRegister({ role, factoryScope = "ALL" }) {
+  const [factories, setFactories] = useState([]);
+  const [departments, setDepartments] = useState([]);
+  const [machines, setMachines] = useState([]);
+  const [permissions, setPermissions] = useState([]);
+  const [form, setForm] = useState(emptyForm);
+  const [editing, setEditing] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const canCreate = role === "Super Admin" || permissions.includes("create");
+  const canEdit = role === "Super Admin" || permissions.includes("edit");
+  const visibleFactories = useMemo(
+    () => factoryScope === "ALL" ? factories : factories.filter((f) => f.id === factoryScope),
+    [factories, factoryScope]
+  );
+  const formDepartments = useMemo(
+    () => departments.filter((d) => d.factory_id === form.factory_id),
+    [departments, form.factory_id]
+  );
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    const [f, d, m, p] = await Promise.all([
+      supabase.from("factories").select("id,code,name,active").eq("active", true).order("name"),
+      supabase.from("departments").select("id,factory_id,name,active").eq("active", true).order("name"),
+      supabase.from("machines").select("id,factory_id,department_id,machine_code,name,manufacturer,model,serial_number,location,criticality,condition,active,qr_token,created_at").order("machine_code"),
+      role === "Super Admin"
+        ? Promise.resolve({ data: [{ action_key: "create" }, { action_key: "edit" }], error: null })
+        : supabase.from("role_permissions").select("action_key").eq("role", role).eq("module_key", "machines").in("action_key", ["create", "edit"]).eq("allowed", true),
+    ]);
+    const firstError = f.error || d.error || m.error || p.error;
+    if (firstError) setError(firstError.message || "Could not load machine register. Check your access permissions.");
+    setFactories(f.data || []);
+    setDepartments(d.data || []);
+    setMachines(m.data || []);
+    setPermissions((p.data || []).map((x) => x.action_key));
+    setLoading(false);
+  }, [role]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const startNew = () => {
+    const defaultFactory = visibleFactories[0]?.id || "";
+    setForm({ ...emptyForm, factory_id: defaultFactory });
+    setEditing(false);
+    setNotice("");
+  };
+
+  const startEdit = (machine) => {
+    setForm({
+      id: machine.id, factory_id: machine.factory_id, department_id: machine.department_id || "",
+      machine_code: machine.machine_code || "", name: machine.name || "",
+      manufacturer: machine.manufacturer || "", model: machine.model || "",
+      serial_number: machine.serial_number || "", location: machine.location || "",
+      criticality: machine.criticality || "Medium", condition: machine.condition || "Running",
+      active: machine.active !== false,
+    });
+    setEditing(true);
+    setNotice("");
+  };
+
+  const save = async (event) => {
+    event.preventDefault();
+    setSaving(true); setError(""); setNotice("");
+    const payload = {
+      factory_id: form.factory_id,
+      department_id: form.department_id || null,
+      machine_code: form.machine_code.trim(),
+      name: form.name.trim(),
+      manufacturer: form.manufacturer.trim() || null,
+      model: form.model.trim() || null,
+      serial_number: form.serial_number.trim() || null,
+      location: form.location.trim() || null,
+      criticality: form.criticality,
+      condition: form.condition,
+      active: form.active,
+    };
+    const result = editing
+      ? await supabase.from("machines").update(payload).eq("id", form.id).select("id").maybeSingle()
+      : await supabase.from("machines").insert(payload).select("id").single();
+    if (result.error) {
+      setError(result.error.message);
+    } else if (!result.data) {
+      setError("No record was changed. Your factory or department permissions may not allow this action.");
+    } else {
+      setNotice(editing ? "Machine record updated." : "Machine registered.");
+      setForm(emptyForm);
+      await load();
+    }
+    setSaving(false);
+  };
+
+  const scopedMachines = machines.filter((m) => factoryScope === "ALL" || m.factory_id === factoryScope);
+  const factoryName = (id) => factories.find((f) => f.id === id)?.name || "Unknown factory";
+  const departmentName = (id) => departments.find((d) => d.id === id)?.name || "—";
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-bold text-slate-900">Machine Register</h2>
+          <p className="text-xs text-slate-500">Live Supabase records · factory and department access enforced by database policies</p>
+        </div>
+        {canCreate && <button onClick={startNew} className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white">+ Register Machine</button>}
+      </div>
+
+      {(error || notice) && <div className={error ? "rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800" : "rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800"}>{error || notice}</div>}
+
+      {form.factory_id && (canCreate || canEdit) && (
+        <form onSubmit={save} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="font-semibold text-slate-900">{editing ? "Edit Machine" : "New Machine"}</h3>
+            <button type="button" onClick={() => setForm(emptyForm)} className="text-xs text-slate-500">Clear form</button>
+          </div>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            <label className="text-xs text-slate-600">Factory
+              <select required value={form.factory_id} onChange={(e) => setForm({ ...form, factory_id: e.target.value, department_id: "" })} className="mt-1 w-full rounded-lg border p-2 text-sm">
+                <option value="">Select factory</option>{visibleFactories.map((f) => <option key={f.id} value={f.id}>{f.code} — {f.name}</option>)}
+              </select>
+            </label>
+            <label className="text-xs text-slate-600">Department
+              <select value={form.department_id} onChange={(e) => setForm({ ...form, department_id: e.target.value })} className="mt-1 w-full rounded-lg border p-2 text-sm">
+                <option value="">Not assigned</option>{formDepartments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+              </select>
+            </label>
+            <label className="text-xs text-slate-600">Machine code
+              <input required value={form.machine_code} onChange={(e) => setForm({ ...form, machine_code: e.target.value })} className="mt-1 w-full rounded-lg border p-2 text-sm" />
+            </label>
+            <label className="text-xs text-slate-600">Machine name
+              <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="mt-1 w-full rounded-lg border p-2 text-sm" />
+            </label>
+            <label className="text-xs text-slate-600">Manufacturer
+              <input value={form.manufacturer} onChange={(e) => setForm({ ...form, manufacturer: e.target.value })} className="mt-1 w-full rounded-lg border p-2 text-sm" />
+            </label>
+            <label className="text-xs text-slate-600">Model
+              <input value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} className="mt-1 w-full rounded-lg border p-2 text-sm" />
+            </label>
+            <label className="text-xs text-slate-600">Serial number
+              <input value={form.serial_number} onChange={(e) => setForm({ ...form, serial_number: e.target.value })} className="mt-1 w-full rounded-lg border p-2 text-sm" />
+            </label>
+            <label className="text-xs text-slate-600">Location
+              <input value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} className="mt-1 w-full rounded-lg border p-2 text-sm" />
+            </label>
+            <label className="text-xs text-slate-600">Criticality
+              <select value={form.criticality} onChange={(e) => setForm({ ...form, criticality: e.target.value })} className="mt-1 w-full rounded-lg border p-2 text-sm"><option>Low</option><option>Medium</option><option>High</option><option>Critical</option></select>
+            </label>
+            <label className="text-xs text-slate-600">Condition
+              <select value={form.condition} onChange={(e) => setForm({ ...form, condition: e.target.value })} className="mt-1 w-full rounded-lg border p-2 text-sm"><option>Running</option><option>Degraded</option><option>Stopped</option><option>Under maintenance</option></select>
+            </label>
+            <label className="flex items-center gap-2 self-end pb-2 text-sm text-slate-700"><input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} /> Active machine</label>
+          </div>
+          <div className="flex gap-2"><button disabled={saving || !form.factory_id} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{saving ? "Saving…" : editing ? "Save changes" : "Create machine"}</button><button type="button" onClick={() => setForm(emptyForm)} className="rounded-lg border px-4 py-2 text-sm">Cancel</button></div>
+        </form>
+      )}
+
+      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+        {loading ? <div className="p-6 text-sm text-slate-500">Loading machine register…</div> : (
+          <table className="w-full min-w-[900px] text-left text-sm">
+            <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="p-3">Code / Machine</th><th className="p-3">Factory / Department</th><th className="p-3">Manufacturer / Model</th><th className="p-3">Serial / Location</th><th className="p-3">Criticality</th><th className="p-3">Condition</th><th className="p-3">Status</th>{canEdit && <th className="p-3">Action</th>}</tr></thead>
+            <tbody className="divide-y divide-slate-100">
+              {scopedMachines.map((m) => <tr key={m.id} className="hover:bg-slate-50"><td className="p-3"><div className="font-mono font-semibold">{m.machine_code}</div><div className="text-slate-700">{m.name}</div></td><td className="p-3"><div>{factoryName(m.factory_id)}</div><div className="text-xs text-slate-500">{departmentName(m.department_id)}</div></td><td className="p-3">{m.manufacturer || "—"}<div className="text-xs text-slate-500">{m.model || "—"}</div></td><td className="p-3">{m.serial_number || "—"}<div className="text-xs text-slate-500">{m.location || "—"}</div></td><td className="p-3">{m.criticality}</td><td className="p-3">{m.condition}</td><td className="p-3">{m.active ? "Active" : "Inactive"}</td>{canEdit && <td className="p-3"><button onClick={() => startEdit(m)} className="rounded border px-2.5 py-1 text-xs">Edit</button></td>}</tr>)}
+              {scopedMachines.length === 0 && <tr><td colSpan={canEdit ? 8 : 7} className="p-8 text-center text-slate-500">No machine records found in this factory scope.</td></tr>}
+            </tbody>
+          </table>
+        )}
+      </div>
+      <p className="text-xs text-slate-500">Inactive records are retained for maintenance history; use the Active toggle instead of deleting machines.</p>
+    </div>
+  );
+}
