@@ -1,19 +1,29 @@
-# Cloudflare Pages deployment
+# Cloudflare deployment
 
-1. In Cloudflare, open **Workers & Pages → Create application → Pages → Connect to Git**.
-2. Authorize GitHub and select `backuporacle697-lab/factory-maintenance-management-system`.
-3. Use these build settings:
+This repository is a Vite static frontend. The production build command is `npm run build` and the output directory is `dist`.
+
+## Cloudflare Pages
+
+1. Open **Workers & Pages → Create application → Pages → Connect to Git**.
+2. Connect GitHub and select `backuporacle697-lab/factory-maintenance-management-system`.
+3. Set:
    - Production branch: `main`
-   - Build command: `bun run build` (or `npm run build`)
+   - Build command: `npm run build`
    - Build output directory: `dist`
    - Root directory: `/`
-4. Add these production environment variables:
+4. Configure:
    - `VITE_SUPABASE_URL` = `https://qeuuipzqbkeqwjtuuakn.supabase.co`
    - `VITE_SUPABASE_PUBLISHABLE_KEY` = the project's publishable key from Supabase → Connect / API Keys
-5. Save and deploy. Cloudflare will redeploy on future pushes to `main`.
+5. Save and deploy. Future pushes to `main` should trigger a new deployment when Git integration is enabled.
 
-Do not add a Supabase secret/service-role key to Cloudflare's browser build variables. Only the publishable key belongs in the browser; database access must be enforced by RLS.
+If this project is deployed as a Cloudflare Worker rather than Pages, configure the Worker to serve the Vite `dist` output as static assets and use the same environment variables. The existing live deployment was not independently verified in this development session.
 
-## Important current limitations
+## Security
 
-The Supabase schema and login gate are in place, but most prototype screens still read/write demo state in browser storage. They must be migrated module-by-module to Supabase tables and RPCs before production operational use. The first Super Admin user also needs to be provisioned and assigned a role.
+Do not add a Supabase secret/service-role key to Cloudflare browser build variables. Only the publishable key belongs in the browser; database access is enforced by RLS and permission-checked RPC functions.
+
+## Operational setup after deployment
+
+The database is not seeded with sample factories, departments, machines, stock or work orders. Sign in as Super Admin and create the real factory and department structure first, then invite and assign users, review role permissions, enable required modules and enter master data.
+
+The Android native project and signed APK are separate release tasks; they are not produced by the Cloudflare web build.
