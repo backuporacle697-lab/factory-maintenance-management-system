@@ -1,15 +1,8 @@
 name: FMMS Android APK
 
 on:
+  # Android packaging is intentionally manual; web commits must not start APK builds.
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "src/**"
-      - "package.json"
-      - "capacitor.config.ts"
-      - "index.html"
-      - ".github/workflows/android-apk.yml"
 
 permissions:
   contents: read
