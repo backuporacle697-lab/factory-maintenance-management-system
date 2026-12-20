@@ -140,7 +140,7 @@ Deno.serve(async (req: Request) => {
     });
     if (error) return reply({ error: error.message }, 400);
     await admin.from("audit_logs").insert({
-      actor_id: callerId, factory_id: factoryId, department_id: departmentId,
+      actor_id: callerId, factory_id: factoryId,
       action: "user.role_assigned", entity_type: "user", entity_id: userId,
       details: { role },
     });
