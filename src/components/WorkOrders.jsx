@@ -25,6 +25,7 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
   const [canCreate, setCanCreate] = useState(false);
   const [canApprove, setCanApprove] = useState(false);
   const [canManage, setCanManage] = useState(false);
+  const [canVerify, setCanVerify] = useState(false);
   const [currentUserId, setCurrentUserId] = useState("");
   const [form, setForm] = useState(EMPTY);
   const [showForm, setShowForm] = useState(false);
@@ -72,6 +73,7 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
     setCanCreate(role === "Super Admin" || Boolean(p.data?.length));
     setCanApprove(role === "Super Admin" || Boolean(a.data?.length));
     setCanManage(role === "Super Admin" || Boolean(e.data?.length));
+    setCanVerify(role === "Super Admin" || role === "Factory Manager");
     const roleRows = er.data || [];
     const ids = [...new Set(roleRows.map((row) => row.user_id))];
     if (ids.length) {
@@ -293,7 +295,7 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
           <button disabled={saving || !assignedEngineer} className="rounded-lg bg-slate-900 px-4 py-2 text-sm text-white disabled:opacity-50">Save assignment</button>
         </form>}
 
-        {selectedOrder.status === "Awaiting factory manager verification" && canManage && <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
+        {selectedOrder.status === "Awaiting factory manager verification" && canVerify && <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
           <div className="text-sm font-semibold">Factory Manager completion verification</div>
           <textarea rows="2" value={verifyNote} onChange={(e) => setVerifyNote(e.target.value)} placeholder="Verification note (required if rejecting)" className="w-full rounded-lg border bg-white p-2 text-sm" />
           <div className="flex flex-wrap gap-2"><button disabled={saving} onClick={() => verifyCompletion(true)} className="rounded-lg bg-emerald-700 px-3 py-2 text-sm text-white">Verify & close</button><button disabled={saving || !verifyNote.trim()} onClick={() => verifyCompletion(false)} className="rounded-lg border border-rose-300 px-3 py-2 text-sm text-rose-700">Reject for further work</button></div>
