@@ -36,6 +36,9 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
   const [canCreatePermit, setCanCreatePermit] = useState(false);
   const [canApprovePermit, setCanApprovePermit] = useState(false);
   const [canViewPermit, setCanViewPermit] = useState(false);
+  const [canIssueMaterial, setCanIssueMaterial] = useState(false);
+  const [stockItems, setStockItems] = useState([]);
+  const [materialForm, setMaterialForm] = useState({ stock_item_id: "", quantity: "1", reference: "" });
   const [permitForm, setPermitForm] = useState({ permit_type: "Electrical permit", hazards: "", precautions: "" });
   const [assignedEngineer, setAssignedEngineer] = useState("");
   const [logForm, setLogForm] = useState(LOG_EMPTY);
@@ -50,7 +53,7 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
 
   const load = useCallback(async () => {
     setLoading(true); setError("");
-    const [user, f, d, m, o, w, p, a, e, er, sc, sa, sv] = await Promise.all([
+    const [user, f, d, m, o, w, p, a, e, er, sc, sa, sv, storeCreate] = await Promise.all([
       supabase.auth.getUser(),
       supabase.from("factories").select("id,code,name,complaint_prefix,active").eq("active", true).order("name"),
       supabase.from("departments").select("id,factory_id,name,can_raise_complaints,active").eq("active", true).order("name"),
@@ -70,8 +73,10 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
         supabase.from("role_permissions").select("allowed").eq("role", role).eq("module_key", "safety").eq("action_key", "approve").eq("allowed", true).limit(1),
       role === "Super Admin" ? Promise.resolve({ data: [{ allowed: true }], error: null }) :
         supabase.from("role_permissions").select("allowed").eq("role", role).eq("module_key", "safety").eq("action_key", "view").eq("allowed", true).limit(1),
+      role === "Super Admin" ? Promise.resolve({ data: [{ allowed: true }], error: null }) :
+        supabase.from("role_permissions").select("allowed").eq("role", role).eq("module_key", "store").eq("action_key", "create").eq("allowed", true).limit(1),
     ]);
-    const failed = [f,d,m,o,w,p,a,e,er,sc,sa,sv].find((x) => x.error);
+    const failed = [f,d,m,o,w,p,a,e,er,sc,sa,sv,storeCreate].find((x) => x.error);
     if (failed) setError(failed.error.message || "Unable to load work order data. Check your access permissions.");
     setCurrentUserId(user.data?.user?.id || "");
     setFactories(f.data || []);
@@ -88,6 +93,15 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
     setCanCreatePermit(role === "Super Admin" || Boolean(sc.data?.length));
     setCanApprovePermit(role === "Super Admin" || Boolean(sa.data?.length));
     setCanViewPermit(role === "Super Admin" || Boolean(sv.data?.length));
+    const issueAllowed = role === "Super Admin" || Boolean(storeCreate.data?.length);
+    setCanIssueMaterial(issueAllowed);
+    if (issueAllowed) {
+      const { data: items, error: stockError } = await supabase.from("stock_items")
+        .select("id,factory_id,item_code,name,uom,quantity,unit_cost_pkr")
+        .eq("active", true).gt("quantity", 0).order("name");
+      if (stockError) setError(stockError.message);
+      setStockItems(items || []);
+    } else setStockItems([]);
     const roleRows = er.data || [];
     const ids = [...new Set(roleRows.map((row) => row.user_id))];
     if (ids.length) {
@@ -239,6 +253,27 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
     setSaving(false);
   };
 
+  const issueMaterial = async (event) => {
+    event.preventDefault();
+    if (!selectedOrder || !materialForm.stock_item_id || saving) return;
+    const quantity = Number(materialForm.quantity);
+    if (!Number.isFinite(quantity) || quantity <= 0) { setError("Enter an issue quantity greater than zero."); return; }
+    setSaving(true); setError(""); setNotice("");
+    const { error: issueError } = await supabase.rpc("issue_work_order_material", {
+      p_stock_item_id: materialForm.stock_item_id,
+      p_work_order_id: selectedOrder.id,
+      p_quantity: quantity,
+      p_reference: materialForm.reference.trim() || null,
+    });
+    if (issueError) setError(issueError.message);
+    else {
+      setNotice("Material issued. Factory stock and work-order stock ledger have been updated.");
+      setMaterialForm({ stock_item_id: "", quantity: "1", reference: "" });
+      await load();
+    }
+    setSaving(false);
+  };
+
   const createSafetyPermit = async (event) => {
     event.preventDefault();
     if (!selectedOrder || saving) return;
@@ -349,6 +384,20 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
             <button disabled={saving} className="justify-self-start rounded-lg bg-amber-700 px-3 py-2 text-sm text-white">Request safety permit</button>
           </form>}
         </div>}
+
+        {canIssueMaterial && ["Approved","Assigned","In progress","Reopened","Awaiting material","Rejected for further work"].includes(selectedOrder.status) && <form onSubmit={issueMaterial} className="space-y-2 rounded-lg border border-violet-200 bg-violet-50 p-3">
+          <div><div className="text-sm font-semibold">Issue maintenance-store material</div><p className="text-xs text-violet-800">Only stock from this work order's factory is available. Issuing reduces on-hand stock and creates an auditable ledger entry.</p></div>
+          <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
+            <select required value={materialForm.stock_item_id} onChange={(e) => setMaterialForm({ ...materialForm, stock_item_id: e.target.value })} className="rounded-lg border bg-white p-2 text-sm md:col-span-2">
+              <option value="">Select factory stock item</option>
+              {stockItems.filter((item) => item.factory_id === selectedOrder.factory_id).map((item) => <option key={item.id} value={item.id}>{item.item_code} — {item.name} (available {item.quantity} {item.uom})</option>)}
+            </select>
+            <input required type="number" min="0.001" step="0.001" value={materialForm.quantity} onChange={(e) => setMaterialForm({ ...materialForm, quantity: e.target.value })} placeholder="Quantity" className="rounded-lg border bg-white p-2 text-sm" />
+            <input value={materialForm.reference} onChange={(e) => setMaterialForm({ ...materialForm, reference: e.target.value })} placeholder="Issue slip / reference (optional)" className="rounded-lg border bg-white p-2 text-sm md:col-span-2" />
+            <button disabled={saving || !stockItems.some((item) => item.id === materialForm.stock_item_id && item.factory_id === selectedOrder.factory_id)} className="rounded-lg bg-violet-700 px-3 py-2 text-sm text-white disabled:opacity-50">Issue material</button>
+          </div>
+          {!stockItems.some((item) => item.factory_id === selectedOrder.factory_id) && <p className="text-xs text-amber-800">No active stock items with available quantity are registered for this factory.</p>}
+        </form>}
 
         {selectedOrder.status === "Awaiting factory manager verification" && canVerify && <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
           <div className="text-sm font-semibold">Factory Manager completion verification</div>
