@@ -14,6 +14,11 @@ begin
   if not exists(select 1 from pg_policies where schemaname='public' and tablename='departments' and cmd='SELECT' and qual like '%has_department_access%') then raise exception 'department SELECT is not department-scoped'; end if;
   if not exists(select 1 from pg_policies where schemaname='public' and tablename='preventive_maintenance' and cmd='SELECT' and qual like '%has_machine_department_access%') then raise exception 'PM SELECT is not machine-department-scoped'; end if;
   if not exists(select 1 from pg_policies where schemaname='storage' and tablename='objects' and policyname='machine photos scoped read' and qual like '%objects.name%') then raise exception 'machine photo object path policy is not using objects.name'; end if;
+  if not exists(select 1 from pg_policies where schemaname='storage' and tablename='objects' and policyname='work order photos read scoped' and qual like '%has_department_access%') then raise exception 'work order photo read policy is not department-scoped'; end if;
+  if not exists(select 1 from pg_policies where schemaname='storage' and tablename='objects' and policyname='work order photos upload scoped' and with_check like '%has_department_access%') then raise exception 'work order photo upload policy is not department-scoped'; end if;
+  if not exists(select 1 from pg_trigger where tgname='preventive_maintenance_audit_change' and not tgisinternal) then raise exception 'PM archive changes are not audited'; end if;
+  if not exists(select 1 from pg_trigger where tgname='maintenance_master_options_audit_change' and not tgisinternal) then raise exception 'Maintenance option changes are not audited'; end if;
+  if has_function_privilege('anon','private.has_machine_department_access(uuid,uuid)','EXECUTE') then raise exception 'anon can execute machine department helper'; end if;
   select pg_get_functiondef('public.create_preventive_maintenance_v2(uuid,uuid,text,text,date,uuid,boolean)'::regprocedure) into v_def;
   if v_def not like '%has_department_access%' then raise exception 'PM create RPC missing department check'; end if;
   select pg_get_functiondef('public.update_preventive_maintenance_v2(uuid,text,text,date,uuid,boolean)'::regprocedure) into v_def;
