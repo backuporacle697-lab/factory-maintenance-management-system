@@ -5,6 +5,7 @@ import MachineRegister from "./components/MachineRegister.jsx";
 import MaintenanceMasterSettings from "./components/MaintenanceMasterSettings.jsx";
 import WorkOrders from "./components/WorkOrders.jsx";
 import EngineerAttendance from "./components/EngineerAttendance.jsx";
+import ProcurementManagement from "./components/ProcurementManagement.jsx";
 import UserManagement from "./components/UserManagement.jsx";
 import RolePermissions from "./components/RolePermissions.jsx";
 import {
@@ -884,115 +885,10 @@ export default function App({ userRole = "Management Viewer", userEmail = "", mo
         );
 
       case "store":
-        return (
-          <div className="space-y-6">
-            <form onSubmit={handleIssueStock} className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-wrap items-end gap-3">
-              <div>
-                <label className="block text-xs text-slate-500 mb-1">Item</label>
-                <select value={issueForm.itemId} onChange={(e) => setIssueForm({ ...issueForm, itemId: e.target.value })} className="border rounded-lg px-3 py-2 text-sm">
-                  {state.stockItems.map((s) => <option key={s.id} value={s.id}>{s.code} — {s.name} ({s.qty})</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs text-slate-500 mb-1">Qty</label>
-                <input type="number" min="1" value={issueForm.qty} onChange={(e) => setIssueForm({ ...issueForm, qty: e.target.value })} className="border rounded-lg px-3 py-2 text-sm w-24" />
-              </div>
-              <div>
-                <label className="block text-xs text-slate-500 mb-1">Approved Work Order (Mandatory)</label>
-                <select value={issueForm.woId} onChange={(e) => setIssueForm({ ...issueForm, woId: e.target.value })} className="border rounded-lg px-3 py-2 text-sm">
-                  {state.complaints.map((c) => <option key={c.id} value={c.id}>{c.id} ({c.status})</option>)}
-                </select>
-              </div>
-              <button className="px-4 py-2 rounded-lg bg-slate-900 text-white text-sm font-medium">Issue Stock</button>
-            </form>
-
-            <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto shadow-sm">
-              <table className="w-full text-sm text-left">
-                <thead className="bg-slate-50 border-b text-xs uppercase text-slate-500">
-                  <tr><th className="px-4 py-3">Code</th><th className="px-4 py-3">Item</th><th className="px-4 py-3">Factory</th><th className="px-4 py-3 text-right">Qty</th><th className="px-4 py-3 text-right">Value (PKR)</th></tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filterByFactory(state.stockItems).map((s) => (
-                    <tr key={s.id}>
-                      <td className="px-4 py-3 font-mono">{s.code}</td>
-                      <td className="px-4 py-3 font-medium">{s.name}</td>
-                      <td className="px-4 py-3">{s.factoryId}</td>
-                      <td className={`px-4 py-3 text-right tabular-nums font-semibold ${s.qty < s.minLevel ? "text-rose-600" : ""}`}>{s.qty} {s.uom}</td>
-                      <td className="px-4 py-3 text-right tabular-nums">{formatPKR(s.qty * s.unitCost)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        );
-
       case "materials":
-        return (
-          <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto shadow-sm">
-            <table className="w-full text-sm text-left">
-              <thead className="bg-slate-50 border-b text-xs uppercase text-slate-500">
-                <tr><th className="px-4 py-3">MR #</th><th className="px-4 py-3">Item (China List)</th><th className="px-4 py-3">WO Ref</th><th className="px-4 py-3">Delivery</th><th className="px-4 py-3">Stage</th><th className="px-4 py-3 text-right">Est. PKR</th></tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filterByFactory(state.materialRequests).map((mr) => (
-                  <tr key={mr.id}>
-                    <td className="px-4 py-3 font-mono">{mr.id}</td>
-                    <td className="px-4 py-3 font-medium">{mr.itemName}</td>
-                    <td className="px-4 py-3 font-mono">{mr.woRef}</td>
-                    <td className="px-4 py-3 tabular-nums">{mr.deliveredQty} / {mr.qty}</td>
-                    <td className="px-4 py-3"><span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-xs font-medium">{mr.stage}</span></td>
-                    <td className="px-4 py-3 text-right tabular-nums">{formatPKR(mr.estCostPKR)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        );
-
       case "purchases":
-        return (
-          <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto shadow-sm">
-            <table className="w-full text-sm text-left">
-              <thead className="bg-slate-50 border-b text-xs uppercase text-slate-500">
-                <tr><th className="px-4 py-3">PO #</th><th className="px-4 py-3">Linked MR</th><th className="px-4 py-3">Vendor</th><th className="px-4 py-3">Status</th><th className="px-4 py-3 text-right">Amount (PKR)</th></tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filterByFactory(state.purchaseOrders).map((po) => (
-                  <tr key={po.id}>
-                    <td className="px-4 py-3 font-mono font-semibold">{po.id}</td>
-                    <td className="px-4 py-3 font-mono">{po.mrId}</td>
-                    <td className="px-4 py-3">{state.vendors.find((v) => v.id === po.vendorId)?.name || po.vendorId}</td>
-                    <td className="px-4 py-3">{po.status}</td>
-                    <td className="px-4 py-3 text-right tabular-nums font-semibold">{formatPKR(po.amountPKR)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        );
-
       case "vendors":
-        return (
-          <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto shadow-sm">
-            <table className="w-full text-sm text-left">
-              <thead className="bg-slate-50 border-b text-xs uppercase text-slate-500">
-                <tr><th className="px-4 py-3">Vendor</th><th className="px-4 py-3">Origin</th><th className="px-4 py-3">Rating</th><th className="px-4 py-3">On-Time</th><th className="px-4 py-3 text-right">Spend (PKR)</th></tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {state.vendors.map((v) => (
-                  <tr key={v.id}>
-                    <td className="px-4 py-3 font-medium">{v.name}</td>
-                    <td className="px-4 py-3">{v.country}</td>
-                    <td className="px-4 py-3 tabular-nums">{v.rating} / 5.0</td>
-                    <td className="px-4 py-3 tabular-nums">{v.onTimePct}%</td>
-                    <td className="px-4 py-3 text-right tabular-nums">{formatPKR(v.totalSpendPKR)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        );
+        return <ProcurementManagement role={role} factoryScope={factoryScope} page={activeModule} />;
 
       case "safety":
         return (
