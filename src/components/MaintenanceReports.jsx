@@ -24,7 +24,7 @@ export default function MaintenanceReports({factoryScope="ALL"}){
    if(type==="safety"){if(status==="Cleared"&&!r.cleared)return false;if(status==="Pending"&&r.cleared)return false;}
    else if(r.status!==status)return false;
   }
-  const date=r.created_at||r.performed_at||r.received_at||r.check_in||r.due_date||r.created_on;
+  const date=type==="downtime"?(r.downtime_started_at||r.created_at):(r.created_at||r.performed_at||r.received_at||r.check_in||r.due_date||r.created_on);
   if(from&&date&&String(date).slice(0,10)<from)return false;
   if(to&&date&&String(date).slice(0,10)>to)return false;
   return true;
