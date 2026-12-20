@@ -324,6 +324,7 @@ export default function App({ userRole = "Management Viewer", userEmail = "", mo
   const [roleModulePermissions, setRoleModulePermissions] = useState([]);
   const [rolePermissionError, setRolePermissionError] = useState("");
   const [factoryScope, setFactoryScope] = useState("ALL");
+  const [masterOptions, setMasterOptions] = useState({ category: [], priority: [], work_type: [] });
 
   useEffect(() => {
     let cancelled = false;
@@ -347,6 +348,28 @@ export default function App({ userRole = "Management Viewer", userEmail = "", mo
     loadRoleModules();
     return () => { cancelled = true; };
   }, [role]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadMasterOptions() {
+      const { data, error } = await supabase.from("maintenance_master_options")
+        .select("option_type,option_value").eq("active", true)
+        .order("sort_order").order("option_value");
+      if (cancelled) return;
+      if (error) {
+        setMasterOptions({ category: [], priority: [], work_type: [] });
+        return;
+      }
+      const next = { category: [], priority: [], work_type: [] };
+      (data || []).forEach((row) => {
+        if (next[row.option_type]) next[row.option_type].push(row.option_value);
+      });
+      setMasterOptions(next);
+    }
+    loadMasterOptions();
+    return () => { cancelled = true; };
+  }, []);
+
   const [activeModule, setActiveModule] = useState("dashboard");
   const [deviceMode, setDeviceMode] = useState("web"); // 'web' | 'android'
   const [notifOpen, setNotifOpen] = useState(false);
@@ -365,6 +388,7 @@ export default function App({ userRole = "Management Viewer", userEmail = "", mo
     machineId: "M-FA-01",
     title: "",
     category: "Mechanical",
+    workType: "Breakdown",
     priority: "Normal",
     isEmergency: false,
     authorizer: "",
@@ -474,6 +498,7 @@ export default function App({ userRole = "Management Viewer", userEmail = "", mo
       machineId: ncForm.machineId,
       title: ncForm.title.trim() || "Unscheduled Equipment Fault",
       category: ncForm.category,
+      workType: ncForm.workType,
       priority: isEmerg ? "Emergency" : ncForm.priority,
       status: isEmerg ? "In progress" : "Pending approval",
       isEmergency: isEmerg,
@@ -1356,12 +1381,22 @@ export default function App({ userRole = "Management Viewer", userEmail = "", mo
               </div>
               <div>
                 <label className="block text-xs text-slate-500 mb-1">Priority</label>
-                <select value={ncForm.priority} onChange={(e) => setNcForm({ ...ncForm, priority: e.target.value, isEmergency: e.target.value === "Emergency" })} className="w-full border rounded-lg px-3 py-2">
-                  <option>Normal</option>
-                  <option>High</option>
-                  <option>Emergency</option>
+                <select value={ncForm.priority} onChange={(e) => setNcForm({ ...ncForm, priority: e.target.value, isEmergency: e.target.value === "Emergency" })} className="w-full border rounded-lg px-3 py-2" disabled={!masterOptions.priority.length}>
+                  {masterOptions.priority.map((v) => <option key={v} value={v}>{v}</option>)}
                 </select>
               </div>
+            </div>
+            <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+              <label className="text-xs text-slate-500">Complaint category
+                <select required value={ncForm.category} onChange={(e) => setNcForm({ ...ncForm, category: e.target.value })} className="mt-1 w-full border rounded-lg px-3 py-2 text-sm" disabled={!masterOptions.category.length}>
+                  {masterOptions.category.map((v) => <option key={v} value={v}>{v}</option>)}
+                </select>
+              </label>
+              <label className="text-xs text-slate-500">Maintenance work type
+                <select required value={ncForm.workType} onChange={(e) => setNcForm({ ...ncForm, workType: e.target.value })} className="mt-1 w-full border rounded-lg px-3 py-2 text-sm" disabled={!masterOptions.work_type.length}>
+                  {masterOptions.work_type.map((v) => <option key={v} value={v}>{v}</option>)}
+                </select>
+              </label>
             </div>
             <input required placeholder="Complaint description" value={ncForm.title} onChange={(e) => setNcForm({ ...ncForm, title: e.target.value })} className="w-full border rounded-lg px-3 py-2 text-sm" />
             <div className="grid grid-cols-2 gap-3 text-sm">
