@@ -127,7 +127,7 @@ export default function MachineRegister({ role, factoryScope = "ALL", machineTok
         const path=result.data.id+"/"+Date.now()+"-"+safeName;
         const {error:uploadError}=await supabase.storage.from("fmms-machine-photos").upload(path,photoFile,{contentType:photoFile.type,upsert:false});
         if(uploadError){photoProblem="Machine saved, but photo upload failed: "+uploadError.message;}
-        else{const {error:pathError}=await supabase.from("machines").update({photo_path:path}).eq("id",result.data.id);if(pathError)photoProblem="Photo uploaded, but machine photo link failed: "+pathError.message;}
+        else{const {data:pathRow,error:pathError}=await supabase.from("machines").update({photo_path:path}).eq("id",result.data.id).select("id").maybeSingle();if(pathError)photoProblem="Photo uploaded, but machine photo link failed: "+pathError.message;else if(!pathRow)photoProblem="Photo uploaded, but machine photo link was not saved. Check machine edit permission."; }
       }
       if(photoProblem)setError(photoProblem);else setNotice(editing ? "Machine record updated." : "Machine registered.");
       setForm(emptyForm);setPhotoFile(null);
