@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
+import { supabase } from "./lib/supabase";
 import {
   LayoutDashboard,
   ClipboardList,
@@ -303,7 +304,7 @@ function QRCodeSVG({ value }) {
   );
 }
 
-export default function App() {
+export default function App({ userRole = "Management Viewer", userEmail = "", moduleEnabled: remoteModuleEnabled = {} }) {
   const [state, setState] = useState(() => {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -313,7 +314,7 @@ export default function App() {
     }
   });
 
-  const [role, setRole] = useState("Super Admin");
+  const role = userRole;
   const [factoryScope, setFactoryScope] = useState("ALL");
   const [activeModule, setActiveModule] = useState("dashboard");
   const [deviceMode, setDeviceMode] = useState("web"); // 'web' | 'android'
@@ -363,6 +364,12 @@ export default function App() {
   // Report Filters
   const [reportType, setReportType] = useState("complaints");
   const [reportStatus, setReportStatus] = useState("ALL");
+
+  useEffect(() => {
+    if (remoteModuleEnabled && Object.keys(remoteModuleEnabled).length) {
+      setState((prev) => ({ ...prev, moduleEnabled: { ...prev.moduleEnabled, ...remoteModuleEnabled } }));
+    }
+  }, [remoteModuleEnabled]);
 
   useEffect(() => {
     try {
@@ -552,7 +559,7 @@ export default function App() {
   };
 
   // Super Admin module toggle with dependency check
-  const handleToggleModule = (modId) => {
+  const handleToggleModule = async (modId) => {
     if (role !== "Super Admin") {
       notify("Access denied: Only Super Admin can toggle modules.");
       return;
@@ -561,16 +568,15 @@ export default function App() {
       notify("Core control modules cannot be disabled.");
       return;
     }
-    const currentlyEnabled = state.moduleEnabled[modId];
-    if (currentlyEnabled && (modId === "store" || modId === "materials")) {
-      notify(`Warning: Disabling ${modId} keeps historical data, but Work Orders/POs have dependencies.`);
+    const nextEnabled = !Boolean(state.moduleEnabled[modId]);
+    const { data, error } = await supabase.from("modules").update({ enabled: nextEnabled }).eq("key", modId).select("key, enabled").single();
+    if (error || !data) {
+      notify(error?.message || "Module change was not saved.");
+      return;
     }
-    setState((prev) => ({
-      ...prev,
-      moduleEnabled: { ...prev.moduleEnabled, [modId]: !currentlyEnabled },
-    }));
-    addAudit("MODULE_TOGGLE", `${!currentlyEnabled ? "Enabled" : "Disabled"} module: ${modId}`);
-    notify(`Module ${modId} ${!currentlyEnabled ? "enabled" : "disabled"}`);
+    setState((prev) => ({ ...prev, moduleEnabled: { ...prev.moduleEnabled, [modId]: data.enabled } }));
+    addAudit("MODULE_TOGGLE", `${data.enabled ? "Enabled" : "Disabled"} module: ${modId}`);
+    notify(`Module ${modId} ${data.enabled ? "enabled" : "disabled"} and saved`);
   };
 
   const handleExportCSV = () => {
@@ -1249,7 +1255,7 @@ export default function App() {
           <div className="w-9 h-9 rounded-lg bg-[#0f172a] text-white flex items-center justify-center font-bold text-sm">BF</div>
           <div>
             <div className="font-bold text-sm leading-tight">FACTORY FMMS <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 ml-1">v1.0</span></div>
-            <div className="text-[11px] text-slate-500">example.invalid • PKR • Multi-Factory</div>
+            <div className="text-[11px] text-slate-500">Authenticated • PKR • Multi-Factory</div>
           </div>
         </div>
 
@@ -1270,10 +1276,7 @@ export default function App() {
             {state.factories.map((f) => <option key={f.id} value={f.id}>{f.name} ({f.id})</option>)}
           </select>
 
-          {/* Role Switcher */}
-          <select value={role} onChange={(e) => setRole(e.target.value)} className="border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-medium bg-white">
-            {ROLES.map((r) => <option key={r} value={r}>Role: {r}</option>)}
-          </select>
+          <div className="text-xs text-slate-500 px-2 py-1.5 rounded-lg border border-slate-200 bg-slate-50">{userEmail} · {role}</div>
 
           {/* Notifications */}
           <button onClick={() => setNotifOpen((v) => !v)} className="relative p-2 rounded-lg border border-slate-200 hover:bg-slate-50">
@@ -1311,6 +1314,7 @@ export default function App() {
 
         {/* Workspace */}
         <main className="flex-1 p-4 md:p-6 overflow-y-auto">
+          <div className="max-w-7xl mx-auto mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">Authenticated preview: login, account role and module switches use Supabase. Operational records shown in the current screens are still sample/demo data and are not yet live database records.</div>
           <div className={deviceMode === "android" ? "max-w-md mx-auto bg-white rounded-3xl border-4 border-slate-900 shadow-xl p-4 space-y-4" : "max-w-7xl mx-auto"}>
             {deviceMode === "android" && (
               <div className="flex items-center justify-between bg-slate-900 text-white rounded-2xl px-3.5 py-2.5 text-xs">
