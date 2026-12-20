@@ -13,6 +13,12 @@ create index if not exists preventive_maintenance_work_orders_schedule_idx
   on public.preventive_maintenance_work_orders(schedule_id,scheduled_due_date desc);
 alter table public.preventive_maintenance_work_orders enable row level security;
 revoke all on public.preventive_maintenance_work_orders from anon,authenticated;
+drop policy if exists "deny direct access to PM work order mapping" on public.preventive_maintenance_work_orders;
+create policy "deny direct access to PM work order mapping"
+on public.preventive_maintenance_work_orders
+for all to authenticated
+using (false)
+with check (false);
 
 create or replace function public.generate_due_pm_work_orders(p_through_date date default current_date)
 returns jsonb
