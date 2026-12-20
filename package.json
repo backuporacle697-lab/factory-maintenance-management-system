@@ -19,7 +19,8 @@
     "lucide-react": "0.468.0",
     "@capacitor/core": "6.2.0",
     "@supabase/supabase-js": "^2.89.0",
-    "qrcode.react": "^4.2.0"
+    "qrcode.react": "^4.2.0",
+    "@capacitor/android": "6.2.0"
   },
   "devDependencies": {
     "autoprefixer": "10.4.21",
