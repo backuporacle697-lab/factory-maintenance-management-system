@@ -36,10 +36,10 @@ export default function FactoryManagement({ role = 'Management Viewer' }) {
     e.preventDefault(); if (!isSuperAdmin) return;
     setSaving(true); setError(''); setNotice('');
     const code = factoryForm.code.trim().toUpperCase();
-    const { error: saveError } = await supabase.from('factories').insert({
+    const { data: created, error: saveError } = await supabase.from('factories').insert({
       code, name: factoryForm.name.trim(),
       complaint_prefix: (factoryForm.complaint_prefix.trim() || code + '-MNT').toUpperCase(),
-    });
+    }).select('id').single();
     setSaving(false);
     if (saveError) { setError(saveError.message); return; }
     setFactoryForm({ code: '', name: '', complaint_prefix: '' });
@@ -49,12 +49,13 @@ export default function FactoryManagement({ role = 'Management Viewer' }) {
   async function saveFactory(e) {
     e.preventDefault(); if (!isSuperAdmin || !editingFactory) return;
     setSaving(true); setError('');
-    const { error: saveError } = await supabase.from('factories').update({
+    const { data: updated, error: saveError } = await supabase.from('factories').update({
       code: editingFactory.code.trim().toUpperCase(), name: editingFactory.name.trim(),
       complaint_prefix: editingFactory.complaint_prefix.trim().toUpperCase(), active: editingFactory.active,
-    }).eq('id', editingFactory.id);
+    }).eq('id', editingFactory.id).select('id').maybeSingle();
     setSaving(false);
     if (saveError) { setError(saveError.message); return; }
+    if (!updated) { setError('No factory record was changed. Check your access permissions.'); return; }
     setEditingFactory(null); setNotice('Factory details updated.'); await load();
   }
 
@@ -62,9 +63,9 @@ export default function FactoryManagement({ role = 'Management Viewer' }) {
     const form = departmentForms[factoryId] || {};
     if (!form.name?.trim()) return;
     setSaving(true); setError(''); setNotice('');
-    const { error: saveError } = await supabase.from('departments').insert({
+    const { data: created, error: saveError } = await supabase.from('departments').insert({
       factory_id: factoryId, name: form.name.trim(), can_raise_complaints: Boolean(form.can_raise_complaints),
-    });
+    }).select('id').single();
     setSaving(false);
     if (saveError) { setError(saveError.message); return; }
     setDepartmentForms(p => ({ ...p, [factoryId]: { name: '', can_raise_complaints: false } }));
@@ -74,25 +75,28 @@ export default function FactoryManagement({ role = 'Management Viewer' }) {
   async function saveDepartment(e) {
     e.preventDefault(); if (!editingDepartment) return;
     setSaving(true); setError('');
-    const { error: saveError } = await supabase.from('departments').update({
+    const { data: updated, error: saveError } = await supabase.from('departments').update({
       name: editingDepartment.name.trim(), can_raise_complaints: editingDepartment.can_raise_complaints,
       active: editingDepartment.active,
-    }).eq('id', editingDepartment.id);
+    }).eq('id', editingDepartment.id).select('id').maybeSingle();
     setSaving(false);
     if (saveError) { setError(saveError.message); return; }
+    if (!updated) { setError('No department record was changed. Check your department access.'); return; }
     setEditingDepartment(null); setNotice('Department updated.'); await load();
   }
 
   async function toggleFactory(factory) {
     if (!isSuperAdmin) return;
-    const { error: saveError } = await supabase.from('factories').update({ active: !factory.active }).eq('id', factory.id);
+    const { data: updated, error: saveError } = await supabase.from('factories').update({ active: !factory.active }).eq('id', factory.id).select('id').maybeSingle();
     if (saveError) { setError(saveError.message); return; }
+    if (!updated) { setError('Factory status was not changed.'); return; }
     setNotice(factory.active ? 'Factory deactivated. Historical records are retained.' : 'Factory reactivated.'); await load();
   }
 
   async function toggleDepartment(department) {
-    const { error: saveError } = await supabase.from('departments').update({ active: !department.active }).eq('id', department.id);
+    const { data: updated, error: saveError } = await supabase.from('departments').update({ active: !department.active }).eq('id', department.id).select('id').maybeSingle();
     if (saveError) { setError(saveError.message); return; }
+    if (!updated) { setError('Department status was not changed. Check your department access.'); return; }
     setNotice(department.active ? 'Department deactivated. Historical records are retained.' : 'Department reactivated.'); await load();
   }
 
