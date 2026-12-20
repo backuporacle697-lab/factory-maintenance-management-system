@@ -86,7 +86,7 @@ export default function PreventiveMaintenance({ role, factoryScope = "ALL" }) {
   const exportCostCSV=()=>{
     const data=scopedCosts.map(x=>({Factory:factoryById[x.factory_id]?.name||"",Machine:machineById[x.machine_id]?.machine_code||"",MachineName:machineById[x.machine_id]?.name||"",WorkOrder:x.complaint_no,Title:x.title,WorkType:x.work_type,Status:x.status,Date:x.created_at,MaterialCostPKR:x.actual_material_cost_pkr,LaborHours:x.labor_hours,DowntimeHours:x.downtime_hours,EstimatedCostPKR:x.estimated_cost_pkr}));
     const keys=Object.keys(data[0]||{Factory:"",Machine:"",WorkOrder:"",MaterialCostPKR:"",LaborHours:"",DowntimeHours:""});
-    const csv=[keys.join(","),...data.map(row=>keys.map(k=>'"'+String(row[k]??"").replaceAll('"','""')+'"').join(","))].join("\\n");
+    const csv=[keys.join(","),...data.map(row=>keys.map(k=>'"'+String(row[k]??"").replaceAll('"','""')+'"').join(","))].join("\n");
     const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="machine-maintenance-cost-report.csv";a.click();URL.revokeObjectURL(url);
   };
   const exportCSV=()=>{
