@@ -16,6 +16,7 @@ import EngineerDirectory from "./components/EngineerDirectory.jsx";
 import SystemAuditLogs from "./components/SystemAuditLogs.jsx";
 import UserManagement from "./components/UserManagement.jsx";
 import RolePermissions from "./components/RolePermissions.jsx";
+import AccountSettings from "./components/AccountSettings.jsx";
 import {LayoutDashboard,ClipboardList,Building2,Cpu,Users,CalendarClock,Package,FileSpreadsheet,ShoppingCart,Truck,ShieldCheck,Clock,BarChart3,Bell,UserCog,Sliders,Smartphone,Monitor,Lock,Unlock,RefreshCw,AlertTriangle} from "lucide-react";
 
 const MODULES=[
@@ -51,6 +52,7 @@ export default function App({userRole="Management Viewer",availableRoles=[],onRo
  const [toast,setToast]=useState("");
  const [savingModule,setSavingModule]=useState("");
  const [refreshKey,setRefreshKey]=useState(0);
+ const [showAccountSettings,setShowAccountSettings]=useState(false);
 
  const loadAccess=useCallback(async()=>{
   setPermissionLoading(true);setPermissionError("");
@@ -110,13 +112,14 @@ export default function App({userRole="Management Viewer",availableRoles=[],onRo
    <div className="flex flex-wrap items-center gap-2">
     <div className="inline-flex rounded-lg border bg-slate-50 p-0.5 text-xs"><button onClick={()=>setDeviceMode("web")} className={"inline-flex items-center gap-1 rounded px-2.5 py-1 "+(deviceMode==="web"?"bg-slate-900 text-white":"text-slate-600")}><Monitor className="h-3.5 w-3.5"/>Web</button><button onClick={()=>setDeviceMode("android")} className={"inline-flex items-center gap-1 rounded px-2.5 py-1 "+(deviceMode==="android"?"bg-slate-900 text-white":"text-slate-600")}><Smartphone className="h-3.5 w-3.5"/>Android</button></div>
     <select aria-label="Factory scope" value={factoryScope} onChange={e=>setFactoryScope(e.target.value)} className="rounded-lg border px-2.5 py-1.5 text-xs"><option value="ALL">All accessible factories</option>{factories.map(f=><option key={f.id} value={f.id}>{f.code} — {f.name}</option>)}</select>
-    <div className="rounded-lg border bg-slate-50 px-2 py-1.5 text-xs text-slate-600">{userEmail}</div>{availableRoles.length>1&&<select aria-label="Active role" value={role} onChange={e=>onRoleChange?.(e.target.value)} className="rounded-lg border bg-white px-2 py-1.5 text-xs"><option value="" disabled>Choose role</option>{availableRoles.map(x=><option key={x} value={x}>{x}</option>)}</select>}
+    <button onClick={()=>setShowAccountSettings(true)} className="rounded-lg border bg-slate-50 px-2 py-1.5 text-xs text-slate-700">My Account · {userEmail}</button>{availableRoles.length>1&&<select aria-label="Active role" value={role} onChange={e=>onRoleChange?.(e.target.value)} className="rounded-lg border bg-white px-2 py-1.5 text-xs"><option value="" disabled>Choose role</option>{availableRoles.map(x=><option key={x} value={x}>{x}</option>)}</select>}
    </div>
   </header>
   <div className="flex min-h-0 flex-1">
    {deviceMode==="web"&&<aside className="hidden w-64 shrink-0 space-y-1 bg-slate-900 p-3 text-slate-300 md:block">{allowedModules.map(m=>{const Icon=m.icon;return <button key={m.id} onClick={()=>setActiveModule(m.id)} className={"flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium "+(activeModule===m.id?"bg-white/10 text-white":"text-slate-400 hover:bg-white/5")}><Icon className="h-4 w-4 shrink-0"/><span className="truncate">{m.label}</span></button>})}</aside>}
    <main className="min-w-0 flex-1 overflow-y-auto p-4 md:p-6"><div className="mx-auto max-w-7xl"><div className="mb-4 flex items-center justify-between gap-3"><div><p className="text-xs text-slate-500">Workspace</p><h1 className="text-xl font-bold">{MODULES.find(m=>m.id===activeModule)?.label||"FMMS"}</h1></div><button onClick={()=>setRefreshKey(x=>x+1)} className="rounded-lg border bg-white px-3 py-2 text-xs font-medium">Refresh access</button></div>{deviceMode==="android"&&<div className="mb-4 flex gap-1.5 overflow-x-auto rounded-xl bg-slate-900 p-2">{allowedModules.map(m=><button key={m.id} onClick={()=>setActiveModule(m.id)} className={"whitespace-nowrap rounded-full px-3 py-1.5 text-xs "+(activeModule===m.id?"bg-white text-slate-900":"text-slate-300")}>{m.label}</button>)}</div>}{renderContent()}</div></main>
   </div>
+  {showAccountSettings&&<AccountSettings onClose={()=>setShowAccountSettings(false)}/>}
   {toast&&<div role="status" className="fixed bottom-4 right-4 z-50 rounded-xl bg-slate-900 px-4 py-3 text-xs font-medium text-white shadow-xl">{toast}</div>}
  </div>;
 }
