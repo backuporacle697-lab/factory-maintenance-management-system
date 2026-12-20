@@ -5,33 +5,31 @@ React + Vite web application scaffold based on the supplied FMMS prototype.
 ## Run locally
 
 ```bash
-bun install
-bun run dev
+npm install
+npm run dev
 ```
 
 ## Build
 
 ```bash
-bun run build
+npm run build
 ```
 
-## Backend
+## Supabase connection
 
-A dedicated Supabase project is provisioned. The initial database schema includes factories, departments, profiles, factory roles, module switches and audit, machines, work orders, engineer logs, attachments, permits, stock and ledger, preventive maintenance, attendance, vendors, material requests, purchase orders, notifications and audit logs.
+The application uses Supabase Auth email/password sign-in. On successful sign-in, the entry gate loads the user's active profile, active role assignment(s), and module enablement from Supabase under the user's authenticated RLS context. The first Super Admin account has been provisioned.
 
-Row-level security is enabled on all 19 core tables. Helper functions and RPCs enforce factory membership, module activation, per-factory complaint numbering, and stock transactions. The security advisor has been run; remaining warnings relate to authenticated-only security-definer RPCs with in-function authorization checks.
+The Super Admin module switch writes to `public.modules`; the database's module audit trigger records changes. The browser uses only the project's public publishable key. Configure `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in the deployment environment.
 
-## Authentication status
+## Current implementation boundary
 
-The web entry point includes Supabase email/password sign-in. User creation and role assignment are administrative tasks; the first Super Admin account has not yet been provisioned.
+Authentication, active role lookup, module-state loading and Super Admin module toggle are connected to Supabase. The remaining operational screens (factories, departments, work orders, machines, store, purchasing, permits, attendance, and reports) still use prototype/demo state in the browser. Do not use those screens as production operational records until their CRUD and workflows are connected to the database and tested with factory/department RLS.
 
-## Important implementation status
-
-The current screens are still the supplied prototype and most modules continue to use browser demo state. They are not yet wired to live Supabase CRUD. Do not use this prototype for real maintenance, purchasing, stock, or safety records until those screens and workflow transitions are connected and tested against the database.
+The prototype's role-based navigation is a UI convenience only; backend RLS remains the security boundary. The full factory/department scoping and live module permission refresh still require completion.
 
 ## Cloudflare
 
-See [Cloudflare deployment instructions](CLOUDFLARE_DEPLOYMENT.md). Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in Cloudflare's environment variables. Never put a Supabase secret/service-role key in browser code.
+Deploy as a Vite static site with build command `npm run build` and output directory `dist`. Add the two VITE_ variables above to the Cloudflare Pages project before deploying. Never add a Supabase secret/service-role key to browser code.
 
 ## Android
 
