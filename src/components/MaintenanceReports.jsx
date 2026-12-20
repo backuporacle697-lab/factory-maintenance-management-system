@@ -9,7 +9,7 @@ export default function MaintenanceReports({factoryScope="ALL"}){
  useEffect(()=>{supabase.from("factories").select("id,code,name").eq("active",true).order("name").then(({data})=>setFactories(data||[]));},[]);
  const load=useCallback(async()=>{
   setLoading(true);setError("");
-  const tables={work_orders:"work_orders",stock:"stock_items",ledger:"stock_ledger",pm:"preventive_maintenance_history",safety:"safety_permits",purchases:"purchase_orders",receipts:"goods_receipts",materials:"material_requests"};
+  const tables={work_orders:"work_orders",downtime:"work_orders",stock:"stock_items",ledger:"stock_ledger",pm:"preventive_maintenance_history",safety:"safety_permits",purchases:"purchase_orders",receipts:"goods_receipts",materials:"material_requests"};
   const {data,error:e}=await supabase.from(tables[type]).select("*").limit(5000);
   if(e){setError(e.message);setRows([]);}else if(type==="safety"){
    const {data:orders,error:orderError}=await supabase.from("work_orders").select("id,factory_id,complaint_no,title").limit(5000);
@@ -32,6 +32,7 @@ export default function MaintenanceReports({factoryScope="ALL"}){
  const columns=useMemo(()=>{
   const fields={
    work_orders:["complaint_no","title","status","priority","work_type","estimated_cost_pkr","created_at","closed_at"],
+   downtime:["complaint_no","title","status","priority","downtime_started_at","machine_restored_at","downtime_hours","downtime_note"],
    stock:["item_code","name","category","quantity","uom","minimum_level","reorder_level","unit_cost_pkr"],
    ledger:["transaction_type","stock_item_id","work_order_id","quantity_delta","unit_cost_pkr","reference","created_at"],
    pm:["machine_id","schedule_id","scheduled_due_date","performed_at","next_due_date","readings","notes"],
@@ -51,7 +52,7 @@ export default function MaintenanceReports({factoryScope="ALL"}){
  return <div className="space-y-4">
   <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-bold">Maintenance Reports</h2><p className="text-xs text-slate-500">Live database reports with factory, status and date filters. CSV opens in Excel; Print can save a PDF.</p></div><div className="flex gap-2"><button onClick={load} disabled={loading} className={input}>Refresh</button><button onClick={csv} disabled={loading||!filtered.length} className="rounded-lg bg-slate-900 px-3 py-2 text-sm text-white disabled:opacity-50">Export Excel / CSV</button><button onClick={()=>window.print()} className={input}>Print / Save PDF</button></div></div>
   <section className="rounded-xl border bg-white p-4 shadow-sm"><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-   <label className="text-xs text-slate-500">Report type<select className={input+" mt-1 w-full"} value={type} onChange={e=>{setType(e.target.value);setStatus("ALL");}}><option value="work_orders">Work orders & cost estimate</option><option value="stock">Stock balance & valuation</option><option value="ledger">Stock transaction ledger</option><option value="pm">Preventive maintenance history</option><option value="safety">Safety permits</option><option value="purchases">Purchase orders</option><option value="receipts">Goods receipts</option><option value="materials">Material requirements</option></select></label>
+   <label className="text-xs text-slate-500">Report type<select className={input+" mt-1 w-full"} value={type} onChange={e=>{setType(e.target.value);setStatus("ALL");}}><option value="work_orders">Work orders & cost estimate</option><option value="downtime">Breakdown & downtime history</option><option value="stock">Stock balance & valuation</option><option value="ledger">Stock transaction ledger</option><option value="pm">Preventive maintenance history</option><option value="safety">Safety permits</option><option value="purchases">Purchase orders</option><option value="receipts">Goods receipts</option><option value="materials">Material requirements</option></select></label>
    <label className="text-xs text-slate-500">Factory<select className={input+" mt-1 w-full"} value={factory} onChange={e=>setFactory(e.target.value)}><option value="ALL">All accessible factories</option>{factories.filter(f=>factoryScope==="ALL"||f.id===factoryScope).map(f=><option key={f.id} value={f.id}>{f.code} — {f.name}</option>)}</select></label>
    <label className="text-xs text-slate-500">Status<select className={input+" mt-1 w-full"} value={status} onChange={e=>setStatus(e.target.value)}><option value="ALL">All</option>{statusOptions.map(x=><option key={x}>{x}</option>)}{type==="safety"&&<><option value="Cleared">Cleared</option><option value="Pending">Pending clearance</option></>}</select></label>
    <label className="text-xs text-slate-500">From date<input type="date" className={input+" mt-1 w-full"} value={from} onChange={e=>setFrom(e.target.value)}/></label>
