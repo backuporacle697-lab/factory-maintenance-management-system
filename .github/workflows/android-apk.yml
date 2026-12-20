@@ -41,6 +41,7 @@ jobs:
         run: bun install
       - name: Build web application
         run: bun run build
+      # TypeScript is installed because capacitor.config.ts is used by Capacitor CLI.
       - name: Generate Android project
         run: |
           if [ ! -d android ]; then
