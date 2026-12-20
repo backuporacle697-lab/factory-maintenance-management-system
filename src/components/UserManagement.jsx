@@ -9,13 +9,13 @@ export default function UserManagement({ role = 'Management Viewer' }) {
   const allowed = role === 'Super Admin';
   const [users,setUsers]=useState([]),[assignments,setAssignments]=useState([]),[factories,setFactories]=useState([]),[departments,setDepartments]=useState([]);
   const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
-  const [form,setForm]=useState({email:'',full_name:'',role:'Maintenance Engineer',factory_id:'',department_id:''});
+  const [form,setForm]=useState({email:'',username:'',full_name:'',role:'Maintenance Engineer',factory_id:'',department_id:''});
   const [edit,setEdit]=useState(null),[assign,setAssign]=useState(null);
 
   const load=useCallback(async()=>{
     setLoading(true);setError('');
     const [p,r,f,d]=await Promise.all([
-      supabase.from('profiles').select('id,full_name,email,active,created_at').order('full_name'),
+      supabase.from('profiles').select('id,full_name,email,username,active,created_at').order('full_name'),
       supabase.from('user_factory_roles').select('id,user_id,role,factory_id,department_id,active,created_at').order('created_at'),
       supabase.from('factories').select('id,code,name,active').order('name'),
       supabase.from('departments').select('id,factory_id,name,active').order('name')
@@ -34,12 +34,12 @@ export default function UserManagement({ role = 'Management Viewer' }) {
   }
   async function invite(e){
     e.preventDefault();setBusy(true);setError('');setNotice('');
-    try{const result=await invoke({action:'invite',...form});setNotice(result.message||'Invitation sent.');setForm({email:'',full_name:'',role:'Maintenance Engineer',factory_id:'',department_id:''});await load();}
+    try{const result=await invoke({action:'invite',...form,username:form.username.trim()});setNotice(result.message||'Invitation sent.');setForm({email:'',username:'',full_name:'',role:'Maintenance Engineer',factory_id:'',department_id:''});await load();}
     catch(err){setError(err.message||'Could not invite user.');}finally{setBusy(false);}
   }
   async function saveUser(e){
     e.preventDefault();if(!edit)return;setBusy(true);setError('');
-    try{const result=await invoke({action:'update_user',user_id:edit.id,full_name:edit.full_name,active:edit.active});setNotice(result.message);setEdit(null);await load();}
+    try{const result=await invoke({action:'update_user',user_id:edit.id,full_name:edit.full_name,username:edit.username,active:edit.active});setNotice(result.message);setEdit(null);await load();}
     catch(err){setError(err.message||'Could not update user.');}finally{setBusy(false);}
   }
   async function addAssignment(e){
@@ -63,6 +63,7 @@ export default function UserManagement({ role = 'Management Viewer' }) {
       <h3 className="font-semibold">Invite New User</h3>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <input className={input} required type="text" placeholder="Full name" value={form.full_name} onChange={e=>setForm(p=>({...p,full_name:e.target.value}))}/>
+        <input className={input} required type="text" minLength={3} maxLength={32} pattern="[A-Za-z0-9._-]+" placeholder="Username (3–32 characters)" value={form.username} onChange={e=>setForm(p=>({...p,username:e.target.value}))}/>
         <input className={input} required type="email" placeholder="Email address" value={form.email} onChange={e=>setForm(p=>({...p,email:e.target.value}))}/>
         <select className={input} value={form.role} onChange={e=>setForm(p=>({...p,role:e.target.value}))}>{roles.map(x=><option key={x}>{x}</option>)}</select>
         <select className={input} required={form.role!=='Central Management'} value={form.factory_id} onChange={e=>setForm(p=>({...p,factory_id:e.target.value,department_id:''}))}><option value="">Select factory{form.role==='Central Management'?' (optional)':''}</option>{factories.filter(f=>f.active).map(f=><option key={f.id} value={f.id}>{f.name} ({f.code})</option>)}</select>
@@ -79,10 +80,10 @@ export default function UserManagement({ role = 'Management Viewer' }) {
         const own=assignments.filter(a=>a.user_id===u.id);
         return <section key={u.id} className="rounded-xl border bg-white p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div><p className="font-semibold text-slate-900">{u.full_name}</p><p className="text-sm text-slate-500">{u.email}</p><span className={u.active?'mt-1 inline-block rounded-full bg-emerald-50 px-2 py-0.5 text-xs text-emerald-700':'mt-1 inline-block rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-500'}>{u.active?'Active':'Inactive'}</span></div>
+            <div><p className="font-semibold text-slate-900">{u.full_name}</p><p className="text-sm text-slate-500">{u.email} · Username: {u.username||"Not set"}</p><span className={u.active?'mt-1 inline-block rounded-full bg-emerald-50 px-2 py-0.5 text-xs text-emerald-700':'mt-1 inline-block rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-500'}>{u.active?'Active':'Inactive'}</span></div>
             <div className="flex gap-2"><button onClick={()=>setEdit({...u})} className="rounded-lg border px-3 py-1.5 text-xs font-semibold">Edit profile</button><button onClick={()=>setAssign({user_id:u.id,role:'Maintenance Engineer',factory_id:'',department_id:''})} className="rounded-lg border px-3 py-1.5 text-xs font-semibold">Add role</button></div>
           </div>
-          {edit?.id===u.id&&<form onSubmit={saveUser} className="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 p-3"><input className={input+' min-w-48 flex-1'} required value={edit.full_name} onChange={e=>setEdit(p=>({...p,full_name:e.target.value}))}/><label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={edit.active} onChange={e=>setEdit(p=>({...p,active:e.target.checked}))}/> Active</label><button className={primary} disabled={busy}>Save</button><button type="button" onClick={()=>setEdit(null)} className="rounded-lg border px-3 py-2 text-sm">Cancel</button></form>}
+          {edit?.id===u.id&&<form onSubmit={saveUser} className="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 p-3"><input className={input+' min-w-48 flex-1'} required value={edit.full_name} onChange={e=>setEdit(p=>({...p,full_name:e.target.value}))}/><input className={input+" min-w-40 flex-1"} required minLength={3} maxLength={32} pattern="[A-Za-z0-9._-]+" placeholder="Username" value={edit.username||""} onChange={e=>setEdit(p=>({...p,username:e.target.value}))}/><label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={edit.active} onChange={e=>setEdit(p=>({...p,active:e.target.checked}))}/> Active</label><button className={primary} disabled={busy}>Save</button><button type="button" onClick={()=>setEdit(null)} className="rounded-lg border px-3 py-2 text-sm">Cancel</button></form>}
           {assign?.user_id===u.id&&<form onSubmit={addAssignment} className="mt-3 grid grid-cols-1 gap-2 rounded-lg bg-slate-50 p-3 md:grid-cols-4">
             <select className={input} value={assign.role} onChange={e=>setAssign(p=>({...p,role:e.target.value}))}>{roles.map(x=><option key={x}>{x}</option>)}</select>
             <select className={input} required={assign.role!=='Central Management'} value={assign.factory_id} onChange={e=>setAssign(p=>({...p,factory_id:e.target.value,department_id:''}))}><option value="">Select factory</option>{factories.filter(f=>f.active).map(f=><option key={f.id} value={f.id}>{f.name}</option>)}</select>
