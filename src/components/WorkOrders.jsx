@@ -4,7 +4,7 @@ import { supabase } from "../lib/supabase";
 const EMPTY = {
   factory_id: "", department_id: "", machine_id: "", title: "", description: "",
   category: "", priority: "", work_type: "", estimated_cost_pkr: "0",
-  target_date: "", is_emergency: false, emergency_authorizer: "", emergency_reason: "",
+  target_date: "", is_emergency: false, emergency_authorizer: "", emergency_reason: "", requires_safety_permit: false,
 };
 const LOG_EMPTY = {
   arrival_location: "", inspection: "", diagnosis: "", work_performed: "",
@@ -32,6 +32,10 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
   const [selectedId, setSelectedId] = useState("");
   const [logs, setLogs] = useState([]);
   const [attachments, setAttachments] = useState([]);
+  const [safetyPermits, setSafetyPermits] = useState([]);
+  const [canCreatePermit, setCanCreatePermit] = useState(false);
+  const [canApprovePermit, setCanApprovePermit] = useState(false);
+  const [permitForm, setPermitForm] = useState({ permit_type: "Electrical permit", hazards: "", precautions: "" });
   const [assignedEngineer, setAssignedEngineer] = useState("");
   const [logForm, setLogForm] = useState(LOG_EMPTY);
   const [verifyNote, setVerifyNote] = useState("");
@@ -45,7 +49,7 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
 
   const load = useCallback(async () => {
     setLoading(true); setError("");
-    const [user, f, d, m, o, w, p, a, e, er] = await Promise.all([
+    const [user, f, d, m, o, w, p, a, e, er, sc, sa] = await Promise.all([
       supabase.auth.getUser(),
       supabase.from("factories").select("id,code,name,complaint_prefix,active").eq("active", true).order("name"),
       supabase.from("departments").select("id,factory_id,name,can_raise_complaints,active").eq("active", true).order("name"),
@@ -59,8 +63,12 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
       role === "Super Admin" ? Promise.resolve({ data: [{ allowed: true }], error: null }) :
         supabase.from("role_permissions").select("allowed").eq("role", role).eq("module_key", "complaints").eq("action_key", "edit").eq("allowed", true).limit(1),
       supabase.from("user_factory_roles").select("user_id,factory_id,department_id").eq("role", "Maintenance Engineer").eq("active", true),
+      role === "Super Admin" ? Promise.resolve({ data: [{ allowed: true }], error: null }) :
+        supabase.from("role_permissions").select("allowed").eq("role", role).eq("module_key", "safety").eq("action_key", "create").eq("allowed", true).limit(1),
+      role === "Super Admin" ? Promise.resolve({ data: [{ allowed: true }], error: null }) :
+        supabase.from("role_permissions").select("allowed").eq("role", role).eq("module_key", "safety").eq("action_key", "approve").eq("allowed", true).limit(1),
     ]);
-    const failed = [f,d,m,o,w,p,a,e,er].find((x) => x.error);
+    const failed = [f,d,m,o,w,p,a,e,er,sc,sa].find((x) => x.error);
     if (failed) setError(failed.error.message || "Unable to load work order data. Check your access permissions.");
     setCurrentUserId(user.data?.user?.id || "");
     setFactories(f.data || []);
@@ -74,6 +82,8 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
     setCanApprove(role === "Super Admin" || Boolean(a.data?.length));
     setCanManage(role === "Super Admin" || Boolean(e.data?.length));
     setCanVerify(role === "Super Admin" || role === "Factory Manager");
+    setCanCreatePermit(role === "Super Admin" || Boolean(sc.data?.length));
+    setCanApprovePermit(role === "Super Admin" || Boolean(sa.data?.length));
     const roleRows = er.data || [];
     const ids = [...new Set(roleRows.map((row) => row.user_id))];
     if (ids.length) {
@@ -103,12 +113,14 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
   const loadDetails = useCallback(async (workOrderId) => {
     if (!workOrderId) return;
     setDetailsLoading(true); setError("");
-    const [l, a] = await Promise.all([
+    const [l, a, sp] = await Promise.all([
       supabase.from("work_order_logs").select("id,engineer_id,logged_at,arrival_location,inspection,diagnosis,work_performed,parts_used,labor_hours,testing,completion_report").eq("work_order_id", workOrderId).order("logged_at", { ascending: false }),
       supabase.from("work_order_attachments").select("id,storage_path,caption,uploaded_by,created_at").eq("work_order_id", workOrderId).order("created_at", { ascending: false }),
+      supabase.from("safety_permits").select("id,permit_type,hazards,precautions,approved_by,approved_at,cleared,created_at").eq("work_order_id", workOrderId).order("created_at", { ascending: false }),
     ]);
-    if (l.error || a.error) setError(l.error?.message || a.error?.message || "Unable to load work order history.");
+    if (l.error || a.error || sp.error) setError(l.error?.message || a.error?.message || sp.error?.message || "Unable to load work order history.");
     setLogs(l.data || []);
+    setSafetyPermits(sp.data || []);
     const signed = await Promise.all((a.data || []).map(async (item) => {
       const { data } = await supabase.storage.from("fmms-workorder-photos").createSignedUrl(item.storage_path, 3600);
       return { ...item, signedUrl: data?.signedUrl || "" };
@@ -132,13 +144,14 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
     if (!canCreate || saving) return;
     setSaving(true); setError(""); setNotice("");
     const emergency = form.is_emergency || form.priority === "Emergency";
-    const { data, error: rpcError } = await supabase.rpc("create_work_order_v2", {
+    const { data, error: rpcError } = await supabase.rpc("create_work_order_v3", {
       p_factory_id: form.factory_id, p_department_id: form.department_id,
       p_machine_id: form.machine_id || null, p_title: form.title.trim(),
       p_description: form.description.trim() || null, p_category: form.category,
       p_priority: form.priority, p_work_type: form.work_type,
       p_estimated_cost_pkr: Number(form.estimated_cost_pkr || 0),
       p_target_date: form.target_date || null, p_is_emergency: emergency,
+      p_requires_safety_permit: form.requires_safety_permit,
       p_emergency_authorizer: emergency ? form.emergency_authorizer.trim() : null,
       p_emergency_reason: emergency ? form.emergency_reason.trim() : null,
     });
@@ -222,6 +235,28 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
     setSaving(false);
   };
 
+  const createSafetyPermit = async (event) => {
+    event.preventDefault();
+    if (!selectedOrder || saving) return;
+    setSaving(true); setError(""); setNotice("");
+    const { error: permitError } = await supabase.rpc("create_work_order_safety_permit", {
+      p_work_order_id: selectedOrder.id, p_permit_type: permitForm.permit_type,
+      p_hazards: permitForm.hazards.trim() || null, p_precautions: permitForm.precautions.trim() || null,
+    });
+    if (permitError) setError(permitError.message);
+    else { setNotice("Safety permit request recorded. Work remains blocked until every permit is cleared."); await loadDetails(selectedOrder.id); }
+    setSaving(false);
+  };
+
+  const approveSafetyPermit = async (permitId) => {
+    if (saving) return;
+    setSaving(true); setError(""); setNotice("");
+    const { error: permitError } = await supabase.rpc("approve_work_order_safety_permit", { p_permit_id: permitId });
+    if (permitError) setError(permitError.message);
+    else { setNotice("Safety permit cleared by authorized safety approver."); await loadDetails(selectedOrder.id); }
+    setSaving(false);
+  };
+
   const verifyCompletion = async (accepted) => {
     if (!selectedOrder || saving) return;
     setSaving(true); setError(""); setNotice("");
@@ -265,6 +300,7 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
         </div>
         <label className="block text-xs text-slate-600">Complaint title<input required maxLength={180} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="mt-1 w-full rounded-lg border p-2 text-sm" placeholder="Brief description of the fault or request" /></label>
         <label className="block text-xs text-slate-600">Detailed description<textarea rows="3" maxLength={5000} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="mt-1 w-full rounded-lg border p-2 text-sm" /></label>
+        <label className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm"><input type="checkbox" checked={form.requires_safety_permit} onChange={(e) => setForm({ ...form, requires_safety_permit: e.target.checked })} /> This work requires safety permits / clearances before work starts</label>
         {(form.priority === "Emergency" || form.is_emergency) && <div className="space-y-2 rounded-lg border border-rose-200 bg-rose-50 p-3"><div className="text-xs font-semibold text-rose-800">Emergency verbal authorization</div><input required maxLength={160} value={form.emergency_authorizer} onChange={(e) => setForm({ ...form, emergency_authorizer: e.target.value })} placeholder="Authorizer name and title" className="w-full rounded-lg border p-2 text-sm" /><textarea required maxLength={1000} value={form.emergency_reason} onChange={(e) => setForm({ ...form, emergency_reason: e.target.value })} placeholder="Reason for emergency work" rows="2" className="w-full rounded-lg border p-2 text-sm" /><p className="text-xs text-rose-700">Emergency work starts in progress and requires separate post-approval.</p></div>}
         <div className="flex justify-end gap-2"><button type="button" onClick={() => setShowForm(false)} className="rounded-lg border px-4 py-2 text-sm">Cancel</button><button disabled={saving || !form.factory_id || !form.department_id} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{saving ? "Submitting…" : "Create work order"}</button></div>
       </form>}
@@ -294,6 +330,21 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
           <label className="min-w-[220px] flex-1 text-xs text-slate-600">Assign Maintenance Engineer<select required value={assignedEngineer} onChange={(e) => setAssignedEngineer(e.target.value)} className="mt-1 w-full rounded-lg border bg-white p-2 text-sm"><option value="">Select engineer</option>{eligibleEngineers.map((person) => <option key={person.id} value={person.id}>{person.full_name} — {person.email}</option>)}</select></label>
           <button disabled={saving || !assignedEngineer} className="rounded-lg bg-slate-900 px-4 py-2 text-sm text-white disabled:opacity-50">Save assignment</button>
         </form>}
+
+        {selectedOrder.requires_safety_permit && <div className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
+          <div><div className="text-sm font-semibold">Safety permit gate</div><p className="text-xs text-amber-800">Engineer work logs are blocked until at least one permit is recorded and every permit is cleared.</p></div>
+          {safetyPermits.length ? <div className="space-y-2">{safetyPermits.map((permit) => <div key={permit.id} className="flex flex-wrap items-start justify-between gap-2 rounded-lg border bg-white p-3 text-sm">
+            <div><strong>{permit.permit_type}</strong><div className="text-xs text-slate-600">Hazards: {permit.hazards || "—"}</div><div className="text-xs text-slate-600">Precautions: {permit.precautions || "—"}</div><div className="text-xs text-slate-500">{permit.cleared ? `Cleared ${dateTime(permit.approved_at)}` : "Awaiting safety clearance"}</div></div>
+            {!permit.cleared && canApprovePermit && <button disabled={saving} onClick={() => approveSafetyPermit(permit.id)} className="rounded-lg border border-emerald-300 px-3 py-1.5 text-xs text-emerald-700">Clear permit</button>}
+            {permit.cleared && <span className="rounded bg-emerald-100 px-2 py-1 text-xs text-emerald-800">Cleared</span>}
+          </div>)}</div> : <p className="text-xs text-rose-700">No permit has been issued. Work is blocked.</p>}
+          {canCreatePermit && selectedOrder.status !== "Closed" && selectedOrder.status !== "Cancelled" && <form onSubmit={createSafetyPermit} className="grid grid-cols-1 gap-2 border-t border-amber-200 pt-3 md:grid-cols-2">
+            <select value={permitForm.permit_type} onChange={(e) => setPermitForm({ ...permitForm, permit_type: e.target.value })} className="rounded-lg border bg-white p-2 text-sm">{["Electrical permit","Mechanical permit","Hot work","Confined space","Working at height","LOTO","General maintenance"].map((v) => <option key={v}>{v}</option>)}</select>
+            <input value={permitForm.hazards} onChange={(e) => setPermitForm({ ...permitForm, hazards: e.target.value })} placeholder="Hazards identified" className="rounded-lg border bg-white p-2 text-sm" />
+            <textarea value={permitForm.precautions} onChange={(e) => setPermitForm({ ...permitForm, precautions: e.target.value })} placeholder="Required precautions / isolation / PPE" rows="2" className="rounded-lg border bg-white p-2 text-sm md:col-span-2" />
+            <button disabled={saving} className="justify-self-start rounded-lg bg-amber-700 px-3 py-2 text-sm text-white">Request safety permit</button>
+          </form>}
+        </div>}
 
         {selectedOrder.status === "Awaiting factory manager verification" && canVerify && <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
           <div className="text-sm font-semibold">Factory Manager completion verification</div>
