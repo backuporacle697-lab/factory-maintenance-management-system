@@ -107,14 +107,15 @@ export default function MachineRegister({ role, factoryScope = "ALL", machineTok
     } else if (!result.data) {
       setError("No record was changed. Your factory or department permissions may not allow this action.");
     } else {
+      let photoProblem = "";
       if(photoFile && canEdit){
         const safeName=photoFile.name.replace(/[^a-zA-Z0-9._-]/g,"_");
         const path=result.data.id+"/"+Date.now()+"-"+safeName;
         const {error:uploadError}=await supabase.storage.from("fmms-machine-photos").upload(path,photoFile,{contentType:photoFile.type,upsert:false});
-        if(uploadError){setError("Machine saved, but photo upload failed: "+uploadError.message);}
-        else{const {error:pathError}=await supabase.from("machines").update({photo_path:path}).eq("id",result.data.id);if(pathError)setError("Photo uploaded, but machine photo link failed: "+pathError.message);}
+        if(uploadError){photoProblem="Machine saved, but photo upload failed: "+uploadError.message;}
+        else{const {error:pathError}=await supabase.from("machines").update({photo_path:path}).eq("id",result.data.id);if(pathError)photoProblem="Photo uploaded, but machine photo link failed: "+pathError.message;}
       }
-      if(!error)setNotice(editing ? "Machine record updated." : "Machine registered.");
+      if(photoProblem)setError(photoProblem);else setNotice(editing ? "Machine record updated." : "Machine registered.");
       setForm(emptyForm);setPhotoFile(null);
       await load();
     }
