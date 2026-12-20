@@ -1,29 +1,44 @@
-# Cloudflare deployment
+# Cloudflare Workers deployment
 
-This repository is a Vite static frontend. The production build command is `npm run build` and the output directory is `dist`.
+This repository is a Vite React single-page application. The production build command is `npm run build`, and its output is `dist`.
 
-## Cloudflare Pages
+## Existing production Worker
 
-1. Open **Workers & Pages → Create application → Pages → Connect to Git**.
-2. Connect GitHub and select `backuporacle697-lab/factory-maintenance-management-system`.
-3. Set:
-   - Production branch: `main`
-   - Build command: `npm run build`
-   - Build output directory: `dist`
-   - Root directory: `/`
-4. Configure:
-   - `VITE_SUPABASE_URL` = `https://qeuuipzqbkeqwjtuuakn.supabase.co`
-   - `VITE_SUPABASE_PUBLISHABLE_KEY` = the project's publishable key from Supabase → Connect / API Keys
-5. Save and deploy. Future pushes to `main` should trigger a new deployment when Git integration is enabled.
+The deployment target is the existing Worker:
 
-If this project is deployed as a Cloudflare Worker rather than Pages, configure the Worker to serve the Vite `dist` output as static assets and use the same environment variables. The existing live deployment was not independently verified in this development session.
+- Worker name: `factory-maintenance-management-system`
+- Production URL: https://factory-maintenance-management-system.backuporacle697.workers.dev
+- Production branch: `main`
 
-## Security
+The root `wrangler.jsonc` configures Workers Static Assets to publish `./dist` and enables SPA fallback for client-side routes. Do not create a separate Pages project for this deployment.
 
-Do not add a Supabase secret/service-role key to Cloudflare browser build variables. Only the publishable key belongs in the browser; database access is enforced by RLS and permission-checked RPC functions.
+## One-time GitHub setup
 
-## Operational setup after deployment
+In GitHub, open:
 
-The database is not seeded with sample factories, departments, machines, stock or work orders. Sign in as Super Admin and create the real factory and department structure first, then invite and assign users, review role permissions, enable required modules and enter master data.
+**Repository → Settings → Secrets and variables → Actions → New repository secret**
 
-The Android native project and signed APK are separate release tasks; they are not produced by the Cloudflare web build.
+Add these two repository secrets:
+
+1. `CLOUDFLARE_API_TOKEN` — a Cloudflare API token with permission to edit/deploy Workers for the correct account.
+2. `CLOUDFLARE_ACCOUNT_ID` — the Cloudflare account ID that owns the existing Worker.
+
+Do not paste either value into source files or chat. The workflow uses the browser-safe Supabase URL and publishable key as Vite build variables. The publishable key is intended for browser use; database access remains protected by Supabase RLS and permission-checked RPC functions.
+
+## Automatic deployment
+
+The workflow `.github/workflows/fmms-build.yml` runs on pushes to `main` and on manual dispatch. It installs dependencies, builds the Vite app, then runs `wrangler deploy` against the Worker name in `wrangler.jsonc`.
+
+If the two Cloudflare secrets are missing, the build still runs but the deployment step is skipped with a warning. After adding the secrets, open **Actions → FMMS build and Cloudflare Worker deployment → Run workflow** to deploy immediately, or push a new commit to `main`.
+
+## Verify after deployment
+
+Open the production URL and hard-refresh it. Confirm that the current FMMS login screen loads and that the dashboard retrieves live data from Supabase after sign-in. A successful build alone is not proof of a successful Worker deployment; check that the workflow's **Deploy existing Cloudflare Worker** step completed successfully.
+
+## Security and operational data
+
+Never put a Supabase secret/service-role key in browser build variables. Only the publishable key belongs in the frontend; authorization is enforced by database RLS and permission-checked RPC functions.
+
+The database is not seeded with sample factories, departments, machines, stock or work orders. Sign in as Super Admin and create the real factory and department structure, then invite and assign users, review role permissions, enable required modules and enter the real master data. No sample operational data is being invented or seeded.
+
+The Android native project and signed APK are separate release tasks and are not part of this Cloudflare web deployment.
