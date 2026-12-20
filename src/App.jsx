@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import { supabase } from "./lib/supabase";
 import FactoryManagement from "./components/FactoryManagement.jsx";
 import MachineRegister from "./components/MachineRegister.jsx";
+import MaintenanceMasterSettings from "./components/MaintenanceMasterSettings.jsx";
 import UserManagement from "./components/UserManagement.jsx";
 import RolePermissions from "./components/RolePermissions.jsx";
 import {
@@ -1164,6 +1165,7 @@ export default function App({ userRole = "Management Viewer", userEmail = "", mo
       case "admin":
         return (
           <div className="space-y-6">
+            <MaintenanceMasterSettings role={role} />
             <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
