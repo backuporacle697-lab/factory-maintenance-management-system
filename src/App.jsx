@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { supabase } from "./lib/supabase";
 import FactoryManagement from "./components/FactoryManagement.jsx";
+import MachineRegister from "./components/MachineRegister.jsx";
 import UserManagement from "./components/UserManagement.jsx";
 import RolePermissions from "./components/RolePermissions.jsx";
 import {
@@ -819,6 +820,9 @@ export default function App({ userRole = "Management Viewer", userEmail = "", mo
             ))}
           </div>
         );
+
+      case "machines":
+        return <MachineRegister role={role} factoryScope={factoryScope} />;
 
       case "engineers":
         return (
