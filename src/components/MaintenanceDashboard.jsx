@@ -13,7 +13,7 @@ export default function MaintenanceDashboard({factoryScope="ALL",onNavigate}){
    supabase.from("stock_items").select("id,factory_id,quantity,unit_cost_pkr,minimum_level,reorder_level,active"),
    supabase.from("safety_permits").select("id,work_order_id,cleared,created_at"),
    supabase.from("material_requests").select("id,factory_id,status"),
-   supabase.from("purchase_orders").select("id,factory_id,status,total_pkr")
+   supabase.from("purchase_orders").select("id,factory_id,status,amount_pkr")
   ]);
   const bad=results.find(x=>x.error);if(bad)setError(bad.error.message);
   const orderFactory=Object.fromEntries((results[0].data||[]).map(x=>[x.id,x.factory_id]));
