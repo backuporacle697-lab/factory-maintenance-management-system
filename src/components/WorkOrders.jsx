@@ -126,6 +126,14 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
   const availableMachines = useMemo(() => machines.filter((m) => m.factory_id === form.factory_id && (!m.department_id || m.department_id === form.department_id)), [machines, form.factory_id, form.department_id]);
   const visibleOrders = useMemo(() => orders.filter((wo) => factoryScope === "ALL" || wo.factory_id === factoryScope), [orders, factoryScope]);
   const selectedOrder = useMemo(() => orders.find((wo) => wo.id === selectedId) || null, [orders, selectedId]);
+  useEffect(() => {
+    if (!selectedOrder) return;
+    setDowntimeForm({
+      started: selectedOrder.downtime_started_at ? new Date(selectedOrder.downtime_started_at).toISOString().slice(0,16) : "",
+      restored: selectedOrder.machine_restored_at ? new Date(selectedOrder.machine_restored_at).toISOString().slice(0,16) : "",
+      note: selectedOrder.downtime_note || "",
+    });
+  }, [selectedOrder?.id]);
   const eligibleEngineers = useMemo(() => selectedOrder ? engineers.filter((person) => person.scopes.some((scope) =>
     scope.factory_id === selectedOrder.factory_id && (!scope.department_id || scope.department_id === selectedOrder.department_id)
   )) : [], [engineers, selectedOrder]);
