@@ -42,9 +42,26 @@ Deno.serve(async (req: Request) => {
   try { body = await req.json(); } catch { return reply({ error: "Invalid JSON body" }, 400); }
   const action = body.action;
 
+  if (action === "set_password") {
+    const userId = String(body.user_id || "");
+    const password = String(body.password || "");
+    if (!userId || password.length < 10) return reply({ error: "Select a user and enter a password of at least 10 characters." }, 400);
+    const { data: target, error: targetError } = await admin.from("profiles").select("id,full_name,email").eq("id", userId).maybeSingle();
+    if (targetError || !target) return reply({ error: "User profile not found" }, 404);
+    const { error: passwordError } = await admin.auth.admin.updateUserById(userId, { password });
+    if (passwordError) return reply({ error: passwordError.message }, 400);
+    await admin.from("audit_logs").insert({
+      actor_id: callerId, action: "user.password_changed_by_admin",
+      entity_type: "user", entity_id: userId,
+      details: { email: target.email, changed_by_super_admin: true },
+    });
+    return reply({ success: true, message: "User password updated successfully." });
+  }
+
   if (action === "invite") {
     const email = String(body.email || "").trim().toLowerCase();
     const fullName = String(body.full_name || "").trim();
+    const username = String(body.username || "").trim();
     const role = String(body.role || "");
     const factoryId = body.factory_id ? String(body.factory_id) : null;
     const departmentId = body.department_id ? String(body.department_id) : null;
@@ -52,6 +69,9 @@ Deno.serve(async (req: Request) => {
 
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return reply({ error: "Enter a valid email address" }, 400);
     if (!fullName) return reply({ error: "Full name is required" }, 400);
+    if (!/^[A-Za-z0-9._-]{3,32}$/.test(username)) return reply({ error: "Username must be 3–32 characters: letters, numbers, dot, underscore or hyphen." }, 400);
+    const { data: usernameTaken } = await admin.from("profiles").select("id").ilike("username", username).limit(1).maybeSingle();
+    if (usernameTaken) return reply({ error: "That username is already in use." }, 409);
     if (!allowedRoles.includes(role)) return reply({ error: "Select a permitted role. Super Admin is not assignable from this form." }, 400);
     if (role !== "Central Management" && !factoryId) return reply({ error: "Select a factory for this role" }, 400);
     if (departmentId && !factoryId) return reply({ error: "A department assignment requires a factory" }, 400);
@@ -68,8 +88,18 @@ Deno.serve(async (req: Request) => {
     const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, { data: { full_name: fullName } });
     if (inviteError || !invited.user) return reply({ error: inviteError?.message || "Invitation could not be created" }, 400);
 
+    // Skip email-confirmation gating for FMMS accounts. The invitation link may still be
+    // used by the user to establish their password, but confirmation is set by the admin.
+    const { error: confirmationError } = await admin.auth.admin.updateUserById(invited.user.id, {
+      email_confirm: true,
+    });
+    if (confirmationError) {
+      await admin.auth.admin.deleteUser(invited.user.id);
+      return reply({ error: "User was invited but email confirmation could not be disabled: " + confirmationError.message }, 500);
+    }
+
     const { error: profileError } = await admin.from("profiles").upsert({
-      id: invited.user.id, full_name: fullName, email, active: true,
+      id: invited.user.id, full_name: fullName, email, username, active: true,
     }, { onConflict: "id" });
     if (profileError) {
       await admin.auth.admin.deleteUser(invited.user.id);
@@ -94,8 +124,11 @@ Deno.serve(async (req: Request) => {
   if (action === "update_user") {
     const userId = String(body.user_id || "");
     const fullName = String(body.full_name || "").trim();
+    const username = String(body.username || "").trim();
     const active = body.active;
-    if (!userId || !fullName || typeof active !== "boolean") return reply({ error: "User, full name and active status are required" }, 400);
+    if (!userId || !fullName || !/^[A-Za-z0-9._-]{3,32}$/.test(username) || typeof active !== "boolean") return reply({ error: "User, full name, valid username and active status are required" }, 400);
+    const { data: usernameTaken } = await admin.from("profiles").select("id").ilike("username", username).neq("id", userId).limit(1).maybeSingle();
+    if (usernameTaken) return reply({ error: "That username is already in use." }, 409);
     if (userId === callerId && active === false) return reply({ error: "You cannot deactivate your own Super Admin account" }, 400);
     if (active === false) {
       const { data: targetSuperAdmin } = await admin.from("user_factory_roles").select("id").eq("user_id", userId).eq("role", "Super Admin").eq("active", true).limit(1).maybeSingle();
@@ -104,7 +137,7 @@ Deno.serve(async (req: Request) => {
         if ((count || 0) <= 1) return reply({ error: "The last active Super Admin cannot be deactivated." }, 400);
       }
     }
-    const { error } = await admin.from("profiles").update({ full_name: fullName, active }).eq("id", userId);
+    const { error } = await admin.from("profiles").update({ full_name: fullName, username, active }).eq("id", userId);
     if (error) return reply({ error: error.message }, 400);
     if (!active) {
       const { error: assignmentsError } = await admin.from("user_factory_roles").update({ active: false }).eq("user_id", userId);
