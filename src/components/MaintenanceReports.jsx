@@ -43,8 +43,11 @@ export default function MaintenanceReports({factoryScope="ALL"}){
   };
   return fields[type]||[];
  },[type]);
+ const cellValue=(r,k)=>k==="downtime_hours"&&r.downtime_started_at&&!r.machine_restored_at
+  ? ((Date.now()-new Date(r.downtime_started_at).getTime())/3600000).toFixed(2)
+  : r[k];
  const csv=()=>{
-  const text=[columns.join(","),...filtered.map(r=>columns.map(k=>'"'+String(typeof r[k]==="object"?JSON.stringify(r[k]):r[k]??"").replaceAll('"','""')+'"').join(","))].join("\n");
+  const text=[columns.join(","),...filtered.map(r=>columns.map(k=>'"'+String(typeof cellValue(r,k)==="object"?JSON.stringify(cellValue(r,k)):cellValue(r,k)??"").replaceAll('"','""')+'"').join(","))].join("\n");
   const url=URL.createObjectURL(new Blob([text],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="fmms-"+type+"-report.csv";a.click();URL.revokeObjectURL(url);
  };
  const statusOptions=[...new Set(rows.map(r=>r.status).filter(Boolean))];
@@ -59,6 +62,6 @@ export default function MaintenanceReports({factoryScope="ALL"}){
    <label className="text-xs text-slate-500">To date<input type="date" className={input+" mt-1 w-full"} value={to} onChange={e=>setTo(e.target.value)}/></label>
   </div><div className="mt-3 flex flex-wrap gap-4 text-xs text-slate-500"><span>Rows: <b className="text-slate-900">{filtered.length}</b></span>{total!==null&&<span>{type==="stock"?"Stock valuation":"Estimated work-order cost"}: <b className="text-slate-900">{pkr(total)}</b></span>}</div></section>
   {error&&<div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</div>}
-  <section className="overflow-x-auto rounded-xl border bg-white shadow-sm"><div className="border-b p-4"><h3 className="font-semibold">{type.replaceAll("_"," ").toUpperCase()} — {filtered.length} records</h3></div>{loading?<p className="p-5 text-sm text-slate-500">Loading report…</p>:<table className="w-full text-left text-xs"><thead className="bg-slate-50 uppercase text-slate-500"><tr>{columns.map(k=><th key={k} className="whitespace-nowrap p-3">{k.replaceAll("_"," ")}</th>)}</tr></thead><tbody className="divide-y">{filtered.map((r,i)=><tr key={r.id||i}>{columns.map(k=><td key={k} className="max-w-xs p-3">{typeof r[k]==="object"?JSON.stringify(r[k]):k.includes("cost")||k.includes("pkr")?pkr(r[k]):k.includes("_at")?asDate(r[k]):String(r[k]??"—")}</td>)}</tr>)}{!filtered.length&&<tr><td colSpan={columns.length} className="p-8 text-center text-slate-500">No records match the selected filters.</td></tr>}</tbody></table>}</section>
+  <section className="overflow-x-auto rounded-xl border bg-white shadow-sm"><div className="border-b p-4"><h3 className="font-semibold">{type.replaceAll("_"," ").toUpperCase()} — {filtered.length} records</h3></div>{loading?<p className="p-5 text-sm text-slate-500">Loading report…</p>:<table className="w-full text-left text-xs"><thead className="bg-slate-50 uppercase text-slate-500"><tr>{columns.map(k=><th key={k} className="whitespace-nowrap p-3">{k.replaceAll("_"," ")}</th>)}</tr></thead><tbody className="divide-y">{filtered.map((r,i)=><tr key={r.id||i}>{columns.map(k=><td key={k} className="max-w-xs p-3">{typeof cellValue(r,k)==="object"?JSON.stringify(cellValue(r,k)):k==="downtime_hours"?String(cellValue(r,k))+" h":k.includes("cost")||k.includes("pkr")?pkr(r[k]):k.includes("_at")?asDate(r[k]):String(cellValue(r,k)??"—")}</td>)}</tr>)}{!filtered.length&&<tr><td colSpan={columns.length} className="p-8 text-center text-slate-500">No records match the selected filters.</td></tr>}</tbody></table>}</section>
  </div>;
 }
