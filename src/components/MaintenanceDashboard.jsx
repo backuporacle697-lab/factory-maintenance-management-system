@@ -6,7 +6,7 @@ export default function MaintenanceDashboard({factoryScope="ALL",onNavigate}){
  const load=useCallback(async()=>{
   setLoading(true);setError("");
   const results=await Promise.all([
-   supabase.from("work_orders").select("id,factory_id,status,priority,is_emergency,estimated_cost_pkr,created_at,closed_at"),
+   supabase.from("work_orders").select("id,factory_id,status,priority,is_emergency,estimated_cost_pkr,created_at,closed_at,downtime_started_at,machine_restored_at,downtime_hours"),
    supabase.from("preventive_maintenance").select("id,factory_id,due_date,completed_at"),
    supabase.from("machines").select("id,factory_id,condition,active"),
    supabase.from("stock_items").select("id,factory_id,quantity,unit_cost_pkr,minimum_level,reorder_level,active"),
@@ -27,7 +27,9 @@ export default function MaintenanceDashboard({factoryScope="ALL",onNavigate}){
   ["Open work orders",w.filter(x=>!["Closed","Cancelled"].includes(x.status)).length],
   ["Emergency jobs",w.filter(x=>x.is_emergency&&!["Closed","Cancelled"].includes(x.status)).length],
   ["Overdue PM",pm.filter(x=>x.due_date<today).length],
-  ["PM compliance",pm.length?Math.round(pm.filter(x=>x.completed_at).length/pm.length*100)+"%":"—"],
+  ["PM plans serviced",pm.length?pm.filter(x=>x.completed_at).length:"0"],
+  ["Recorded downtime",w.reduce((s,x)=>s+Number(x.downtime_hours||0),0).toFixed(2)+" h"],
+  ["Machines still down",w.filter(x=>x.downtime_started_at&&!x.machine_restored_at).length],
   ["Active machines",machines.filter(x=>x.active).length],
   ["Stock valuation",money(stock.reduce((s,x)=>s+Number(x.quantity)*Number(x.unit_cost_pkr),0))],
   ["Pending material requests",requests.filter(x=>["Pending","Submitted","Awaiting approval"].includes(x.status)).length],
