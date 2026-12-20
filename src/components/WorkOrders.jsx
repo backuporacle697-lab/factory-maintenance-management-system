@@ -40,6 +40,7 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
   const [stockItems, setStockItems] = useState([]);
   const [materialForm, setMaterialForm] = useState({ stock_item_id: "", quantity: "1", reference: "" });
   const [returnForm, setReturnForm] = useState({ stock_item_id: "", quantity: "1", reference: "" });
+  const [downtimeForm, setDowntimeForm] = useState({ started: "", restored: "", note: "" });
   const [permitForm, setPermitForm] = useState({ permit_type: "Electrical permit", hazards: "", precautions: "" });
   const [assignedEngineer, setAssignedEngineer] = useState("");
   const [logForm, setLogForm] = useState(LOG_EMPTY);
@@ -60,7 +61,7 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
       supabase.from("departments").select("id,factory_id,name,can_raise_complaints,active").eq("active", true).order("name"),
       supabase.from("machines").select("id,factory_id,department_id,machine_code,name,active").eq("active", true).order("machine_code"),
       supabase.from("maintenance_master_options").select("option_type,option_value").eq("active", true).order("sort_order").order("option_value"),
-      supabase.from("work_orders").select("id,factory_id,complaint_no,department_id,machine_id,title,description,category,priority,work_type,status,is_emergency,emergency_authorizer,emergency_authorized_at,emergency_reason,requested_by,assigned_engineer,target_date,estimated_cost_pkr,emergency_post_approved,approved_by,approved_at,verified_by,verified_at,created_at").order("created_at", { ascending: false }).limit(300),
+      supabase.from("work_orders").select("id,factory_id,complaint_no,department_id,machine_id,title,description,category,priority,work_type,status,is_emergency,emergency_authorizer,emergency_authorized_at,emergency_reason,requested_by,assigned_engineer,target_date,estimated_cost_pkr,emergency_post_approved,approved_by,approved_at,verified_by,verified_at,created_at,downtime_started_at,machine_restored_at,downtime_hours,downtime_note").order("created_at", { ascending: false }).limit(300),
       role === "Super Admin" ? Promise.resolve({ data: [{ allowed: true }], error: null }) :
         supabase.from("role_permissions").select("allowed").eq("role", role).eq("module_key", "complaints").eq("action_key", "create").eq("allowed", true).limit(1),
       role === "Super Admin" ? Promise.resolve({ data: [{ allowed: true }], error: null }) :
@@ -297,6 +298,21 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
     setSaving(false);
   };
 
+  const recordDowntime = async (event) => {
+    event.preventDefault();
+    if (!selectedOrder || !downtimeForm.started || saving) return;
+    setSaving(true); setError(""); setNotice("");
+    const { error: downtimeError } = await supabase.rpc("record_work_order_downtime", {
+      p_work_order_id: selectedOrder.id,
+      p_downtime_started_at: new Date(downtimeForm.started).toISOString(),
+      p_machine_restored_at: downtimeForm.restored ? new Date(downtimeForm.restored).toISOString() : null,
+      p_note: downtimeForm.note.trim() || null,
+    });
+    if (downtimeError) setError(downtimeError.message);
+    else { setNotice("Machine downtime saved and included in the work-order history."); await load(); }
+    setSaving(false);
+  };
+
   const createSafetyPermit = async (event) => {
     event.preventDefault();
     if (!selectedOrder || saving) return;
@@ -387,6 +403,17 @@ export default function WorkOrders({ role, factoryScope = "ALL" }) {
 
       {selectedOrder && <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-semibold">{displayNo(selectedOrder)} — {selectedOrder.title}</h3><p className="text-xs text-slate-500">{factoryName(selectedOrder.factory_id)} / {departmentName(selectedOrder.department_id)} · {selectedOrder.status}</p></div><button onClick={() => setSelectedId("")} className="text-xs text-slate-500">Close details</button></div>
+
+        <section className="rounded-lg border border-orange-200 bg-orange-50 p-3 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2"><div><div className="text-sm font-semibold">Machine downtime record</div><p className="text-xs text-orange-800">Record the actual machine stop and restoration times. Open downtime is counted up to the current time.</p></div><div className="text-sm font-semibold tabular-nums">{Number(selectedOrder.downtime_hours||0).toFixed(2)} hours</div></div>
+          {selectedOrder.downtime_started_at && <div className="text-xs text-slate-600">Stopped: {dateTime(selectedOrder.downtime_started_at)} · Restored: {selectedOrder.machine_restored_at?dateTime(selectedOrder.machine_restored_at):"Not yet restored"} · {selectedOrder.downtime_note||""}</div>}
+          {canManage && <form onSubmit={recordDowntime} className="grid grid-cols-1 gap-2 md:grid-cols-3">
+            <label className="text-xs text-slate-600">Downtime started<input required type="datetime-local" value={downtimeForm.started || (selectedOrder.downtime_started_at?new Date(selectedOrder.downtime_started_at).toISOString().slice(0,16):"")} onChange={e=>setDowntimeForm({...downtimeForm,started:e.target.value})} className="mt-1 w-full rounded-lg border bg-white p-2 text-sm"/></label>
+            <label className="text-xs text-slate-600">Machine restored (leave blank if still down)<input type="datetime-local" value={downtimeForm.restored || (selectedOrder.machine_restored_at?new Date(selectedOrder.machine_restored_at).toISOString().slice(0,16):"")} onChange={e=>setDowntimeForm({...downtimeForm,restored:e.target.value})} className="mt-1 w-full rounded-lg border bg-white p-2 text-sm"/></label>
+            <label className="text-xs text-slate-600">Downtime remarks<input value={downtimeForm.note || selectedOrder.downtime_note || ""} onChange={e=>setDowntimeForm({...downtimeForm,note:e.target.value})} placeholder="Reason / impact" className="mt-1 w-full rounded-lg border bg-white p-2 text-sm"/></label>
+            <button disabled={saving} className="justify-self-start rounded-lg bg-orange-700 px-3 py-2 text-sm text-white">Save downtime record</button>
+          </form>}
+        </section>
 
         {canManage && ["Approved","Assigned","In progress","Reopened","Awaiting material"].includes(selectedOrder.status) && <form onSubmit={assignEngineer} className="flex flex-wrap items-end gap-2 rounded-lg bg-slate-50 p-3">
           <label className="min-w-[220px] flex-1 text-xs text-slate-600">Assign Maintenance Engineer<select required value={assignedEngineer} onChange={(e) => setAssignedEngineer(e.target.value)} className="mt-1 w-full rounded-lg border bg-white p-2 text-sm"><option value="">Select engineer</option>{eligibleEngineers.map((person) => <option key={person.id} value={person.id}>{person.full_name} — {person.email}</option>)}</select></label>
