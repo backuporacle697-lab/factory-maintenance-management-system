@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { supabase } from "./lib/supabase";
+import FactoryManagement from "./components/FactoryManagement.jsx";
 import {
   LayoutDashboard,
   ClipboardList,
@@ -759,53 +760,7 @@ export default function App({ userRole = "Management Viewer", userEmail = "", mo
       }
 
       case "factories":
-        return (
-          <div className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {state.factories.map((f) => (
-                <div key={f.id} className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-mono px-2 py-0.5 rounded bg-slate-100 text-slate-700">{f.prefix}</span>
-                    <span className="text-xs font-semibold text-emerald-700">Active</span>
-                  </div>
-                  <h3 className="font-bold text-slate-900 mt-3">{f.name}</h3>
-                  <p className="text-xs text-slate-500 mt-1">Next Sequence: {f.prefix}-{String(f.seq).padStart(6, "0")}</p>
-                  <div className="flex flex-wrap gap-1.5 mt-3">
-                    {f.departments.map((d) => (
-                      <span key={d} className="text-xs px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">{d}</span>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {role === "Super Admin" && (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (!newFactory.id || !newFactory.name) return;
-                  const code = newFactory.id.toUpperCase();
-                  setState((prev) => ({
-                    ...prev,
-                    factories: [
-                      ...prev.factories,
-                      { id: code, name: newFactory.name, prefix: newFactory.prefix || `${code}-MNT`, seq: 1, active: true, departments: [newFactory.dept || "General"] },
-                    ],
-                  }));
-                  addAudit("CREATE_FACTORY", `Added factory ${code}`);
-                  setNewFactory({ id: "", name: "", prefix: "", dept: "Utilities" });
-                  notify(`Factory ${code} added`);
-                }}
-                className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm grid grid-cols-1 sm:grid-cols-5 gap-3"
-              >
-                <input required placeholder="Code (e.g. FD)" value={newFactory.id} onChange={(e) => setNewFactory({ ...newFactory, id: e.target.value })} className="border rounded-lg px-3 py-2 text-sm" />
-                <input required placeholder="Factory Name" value={newFactory.name} onChange={(e) => setNewFactory({ ...newFactory, name: e.target.value })} className="border rounded-lg px-3 py-2 text-sm sm:col-span-2" />
-                <input placeholder="Prefix (FD-MNT)" value={newFactory.prefix} onChange={(e) => setNewFactory({ ...newFactory, prefix: e.target.value })} className="border rounded-lg px-3 py-2 text-sm" />
-                <button className="bg-slate-900 text-white rounded-lg px-4 py-2 text-sm font-medium">Add Factory</button>
-              </form>
-            )}
-          </div>
-        );
+        return <FactoryManagement role={role} />;
 
       case "machines":
         return (
