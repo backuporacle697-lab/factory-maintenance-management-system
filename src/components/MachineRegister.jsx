@@ -22,7 +22,9 @@ export default function MachineRegister({ role, factoryScope = "ALL", machineTok
   const [qrMachine, setQrMachine] = useState(null);
   const [historyMachine, setHistoryMachine] = useState(null);
   const [historyRows, setHistoryRows] = useState([]);
-  const [historyLoading, setHistoryLoading] = useState(false);\n  const [photoFile,setPhotoFile]=useState(null);\n  const [photoUrls,setPhotoUrls]=useState({});
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [photoFile,setPhotoFile]=useState(null);
+  const [photoUrls,setPhotoUrls]=useState({});
 
   const canCreate = role === "Super Admin" || permissions.includes("create");
   const canEdit = role === "Super Admin" || permissions.includes("edit");
@@ -50,7 +52,9 @@ export default function MachineRegister({ role, factoryScope = "ALL", machineTok
     if (firstError) setError(firstError.message || "Could not load machine register. Check your access permissions.");
     setFactories(f.data || []);
     setDepartments(d.data || []);
-    setMachines(m.data || []);\n    const photoPaths=(m.data||[]).map(x=>x.photo_path).filter(Boolean);\n    if(photoPaths.length){const {data:urls}=await supabase.storage.from("fmms-machine-photos").createSignedUrls(photoPaths,3600);setPhotoUrls(Object.fromEntries((urls||[]).map(x=>[x.path,x.signedUrl])));}else setPhotoUrls({});
+    setMachines(m.data || []);
+    const photoPaths=(m.data||[]).map(x=>x.photo_path).filter(Boolean);
+    if(photoPaths.length){const {data:urls}=await supabase.storage.from("fmms-machine-photos").createSignedUrls(photoPaths,3600);setPhotoUrls(Object.fromEntries((urls||[]).map(x=>[x.path,x.signedUrl])));}else setPhotoUrls({});
     setPermissions((p.data || []).map((x) => x.action_key));
     setLoading(false);
   }, [role]);
