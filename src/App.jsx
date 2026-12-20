@@ -84,7 +84,7 @@ export default function App({userRole="Management Viewer",availableRoles=[],onRo
 
  const renderContent=()=>{
   switch(activeModule){
-   case "dashboard":return <MaintenanceDashboard factoryScope={factoryScope} onNavigate={setActiveModule}/>;
+   case "dashboard":return <MaintenanceDashboard role={role} factoryScope={factoryScope} onNavigate={setActiveModule}/>;
    case "complaints":return <WorkOrders role={role} factoryScope={factoryScope}/>;
    case "factories":return <FactoryManagement role={role}/>;
    case "machines":return <div className="space-y-5"><MachineRegister role={role} factoryScope={factoryScope} machineToken={machineToken}/><MachineReliabilitySettings role={role} factoryScope={factoryScope}/></div>;
