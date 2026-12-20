@@ -3,7 +3,7 @@ import {supabase} from "../lib/supabase";
 
 const input="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm";
 const hours=(start,end)=>start&&end?Math.max(0,(new Date(end)-new Date(start))/3600000):0;
-const pkr=v=>"PKR "+Number(v||0).toLocaleString("en-PK",{maximumFractionDigits:2});
+const pkr=v=>v===null?"Not available":"PKR "+Number(v||0).toLocaleString("en-PK",{maximumFractionDigits:2});
 
 export default function BreakdownAnalytics({factoryScope="ALL"}){
  const [from,setFrom]=useState("");
@@ -14,6 +14,8 @@ export default function BreakdownAnalytics({factoryScope="ALL"}){
  const [logs,setLogs]=useState([]);
  const [loading,setLoading]=useState(true);
  const [error,setError]=useState("");
+ const [costAvailable,setCostAvailable]=useState(true);
+ const [laborAvailable,setLaborAvailable]=useState(true);
  const load=useCallback(async()=>{
   setLoading(true);setError("");
   const [w,m,l,g]=await Promise.all([
@@ -22,9 +24,10 @@ export default function BreakdownAnalytics({factoryScope="ALL"}){
    supabase.from("stock_ledger").select("work_order_id,transaction_type,quantity_delta,unit_cost_pkr,created_at").not("work_order_id","is",null),
    supabase.from("work_order_logs").select("work_order_id,labor_hours,logged_at")
   ]);
-  const bad=[w,m,l,g].find(x=>x.error);
-  if(bad){setError(bad.error.message);setWork([]);setMachines([]);setLedger([]);setLogs([]);}
+  const bad=w.error||m.error;
+  if(bad){setError(bad.message);setWork([]);setMachines([]);setLedger([]);setLogs([]);}
   else{setWork(w.data||[]);setMachines(m.data||[]);setLedger(l.data||[]);setLogs(g.data||[]);}
+  setCostAvailable(!l.error);setLaborAvailable(!g.error);
   setLoading(false);
  },[]);
  useEffect(()=>{load();},[load]);
@@ -38,8 +41,8 @@ export default function BreakdownAnalytics({factoryScope="ALL"}){
   }).map(w=>{
    const machine=machineById[w.machine_id]||{};
    const duration=w.downtime_started_at?(w.machine_restored_at?hours(w.downtime_started_at,w.machine_restored_at):hours(w.downtime_started_at,new Date().toISOString())):Number(w.downtime_hours||0);
-   const material=ledger.filter(x=>x.work_order_id===w.id&&["ISSUE","RETURN"].includes((x.transaction_type||"").toUpperCase())).reduce((s,x)=>s-Number(x.quantity_delta||0)*Number(x.unit_cost_pkr||0),0);
-   const labor=logs.filter(x=>x.work_order_id===w.id).reduce((s,x)=>s+Number(x.labor_hours||0),0);
+   const material=costAvailable?ledger.filter(x=>x.work_order_id===w.id&&["ISSUE","RETURN"].includes((x.transaction_type||"").toUpperCase())).reduce((s,x)=>s-Number(x.quantity_delta||0)*Number(x.unit_cost_pkr||0),0):null;
+   const labor=laborAvailable?logs.filter(x=>x.work_order_id===w.id).reduce((s,x)=>s+Number(x.labor_hours||0),0):null;
    return {...w,machine_code:machine.machine_code||"—",machine_name:machine.name||"Machine not linked",criticality:machine.criticality||"—",measured_hours:duration,material_cost:material,labor_hours:labor};
   });
  },[work,machines,ledger,logs,factoryScope,from,to]);
@@ -68,11 +71,11 @@ export default function BreakdownAnalytics({factoryScope="ALL"}){
   {error&&<p className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
   {loading?<p className="text-sm text-slate-500">Loading breakdown analytics…</p>:<>
    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-    {[["Breakdown incidents",rows.length],["Total downtime",total.toFixed(2)+" h"],["MTTR",mttr===null?"Not available":mttr.toFixed(2)+" h"],["Machines currently down",open],["Actual net material cost",pkr(rows.reduce((s,r)=>s+r.material_cost,0))]].map(([k,v])=><div key={k} className="rounded-lg border bg-slate-50 p-3"><div className="text-xs text-slate-500">{k}</div><div className="mt-1 text-xl font-bold tabular-nums">{v}</div></div>)}
+    {[["Breakdown incidents",rows.length],["Total downtime",total.toFixed(2)+" h"],["MTTR",mttr===null?"Not available":mttr.toFixed(2)+" h"],["Machines currently down",open],["Actual net material cost",costAvailable?pkr(rows.reduce((s,r)=>s+Number(r.material_cost||0),0)):"Not authorized / unavailable"]].map(([k,v])=><div key={k} className="rounded-lg border bg-slate-50 p-3"><div className="text-xs text-slate-500">{k}</div><div className="mt-1 text-xl font-bold tabular-nums">{v}</div></div>)}
    </div>
-   <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"><b>MTBF not calculated:</b> machine operating hours are not currently captured. Add reliable operating-hour or runtime-meter readings before publishing MTBF. Labour hours are shown separately; labour cost is excluded because no approved hourly-rate master is configured.</div>
-   <div className="overflow-x-auto"><h4 className="mb-2 text-sm font-semibold">Machine-wise breakdown ranking</h4><table className="w-full min-w-[760px] text-left text-xs"><thead className="bg-slate-50 text-slate-500"><tr>{["Machine","Criticality","Incidents","Downtime (h)","Open","Material cost"].map(x=><th key={x} className="p-2">{x}</th>)}</tr></thead><tbody className="divide-y">{machineSummary.map((m,i)=><tr key={m.machine_code+"-"+i}><td className="p-2"><b>{m.machine_code}</b><div>{m.machine_name}</div></td><td className="p-2">{m.criticality}</td><td className="p-2">{m.incidents}</td><td className="p-2 tabular-nums">{m.downtime.toFixed(2)}</td><td className="p-2">{m.open}</td><td className="p-2">{pkr(m.material)}</td></tr>)}{!machineSummary.length&&<tr><td colSpan="6" className="p-5 text-center text-slate-500">No breakdown records match this period.</td></tr>}</tbody></table></div>
-   <div className="overflow-x-auto"><h4 className="mb-2 text-sm font-semibold">Breakdown incident detail</h4><table className="w-full min-w-[900px] text-left text-xs"><thead className="bg-slate-50 text-slate-500"><tr>{["Complaint","Machine","Fault","Status","Stopped","Restored","Downtime (h)","Labour (h)","Material cost"].map(x=><th key={x} className="p-2">{x}</th>)}</tr></thead><tbody className="divide-y">{rows.map(r=><tr key={r.id}><td className="p-2 font-mono">{r.complaint_no??"—"}</td><td className="p-2">{r.machine_code}</td><td className="p-2">{r.title}</td><td className="p-2">{r.status}</td><td className="p-2">{r.downtime_started_at?new Date(r.downtime_started_at).toLocaleString():"Not recorded"}</td><td className="p-2">{r.machine_restored_at?new Date(r.machine_restored_at).toLocaleString():"Still down / not recorded"}</td><td className="p-2">{r.measured_hours.toFixed(2)}</td><td className="p-2">{r.labor_hours.toFixed(2)}</td><td className="p-2">{pkr(r.material_cost)}</td></tr>)}{!rows.length&&<tr><td colSpan="9" className="p-5 text-center text-slate-500">No breakdown incidents found.</td></tr>}</tbody></table></div>
+   {!costAvailable&&<p className="text-xs text-slate-500">Material-cost detail is hidden because your current role does not have stock-ledger access.</p>}{!laborAvailable&&<p className="text-xs text-slate-500">Labour-hour detail is hidden because your current role does not have work-log access.</p>}\n   <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"><b>MTBF not calculated:</b> machine operating hours are not currently captured. Add reliable operating-hour or runtime-meter readings before publishing MTBF. Labour hours are shown separately; labour cost is excluded because no approved hourly-rate master is configured.</div>
+   <div className="overflow-x-auto"><h4 className="mb-2 text-sm font-semibold">Machine-wise breakdown ranking</h4><table className="w-full min-w-[760px] text-left text-xs"><thead className="bg-slate-50 text-slate-500"><tr>{["Machine","Criticality","Incidents","Downtime (h)","Open","Material cost"].map(x=><th key={x} className="p-2">{x}</th>)}</tr></thead><tbody className="divide-y">{machineSummary.map((m,i)=><tr key={m.machine_code+"-"+i}><td className="p-2"><b>{m.machine_code}</b><div>{m.machine_name}</div></td><td className="p-2">{m.criticality}</td><td className="p-2">{m.incidents}</td><td className="p-2 tabular-nums">{m.downtime.toFixed(2)}</td><td className="p-2">{m.open}</td><td className="p-2">{costAvailable?pkr(m.material):"—"}</td></tr>)}{!machineSummary.length&&<tr><td colSpan="6" className="p-5 text-center text-slate-500">No breakdown records match this period.</td></tr>}</tbody></table></div>
+   <div className="overflow-x-auto"><h4 className="mb-2 text-sm font-semibold">Breakdown incident detail</h4><table className="w-full min-w-[900px] text-left text-xs"><thead className="bg-slate-50 text-slate-500"><tr>{["Complaint","Machine","Fault","Status","Stopped","Restored","Downtime (h)","Labour (h)","Material cost"].map(x=><th key={x} className="p-2">{x}</th>)}</tr></thead><tbody className="divide-y">{rows.map(r=><tr key={r.id}><td className="p-2 font-mono">{r.complaint_no??"—"}</td><td className="p-2">{r.machine_code}</td><td className="p-2">{r.title}</td><td className="p-2">{r.status}</td><td className="p-2">{r.downtime_started_at?new Date(r.downtime_started_at).toLocaleString():"Not recorded"}</td><td className="p-2">{r.machine_restored_at?new Date(r.machine_restored_at).toLocaleString():"Still down / not recorded"}</td><td className="p-2">{r.measured_hours.toFixed(2)}</td><td className="p-2">{laborAvailable?r.labor_hours.toFixed(2):"—"}</td><td className="p-2">{costAvailable?pkr(r.material_cost):"—"}</td></tr>)}{!rows.length&&<tr><td colSpan="9" className="p-5 text-center text-slate-500">No breakdown incidents found.</td></tr>}</tbody></table></div>
   </>}
  </section>;
 }
